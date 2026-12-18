@@ -1,0 +1,80 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="288" height="236" viewBox="0 0 288 236" fill="none">
+ <defs>
+  <linearGradient id="case" x2="1" y2=".45">
+   <stop stop-color="#a3ceff"/><stop offset=".08" stop-color="#dce5ff"/><stop offset=".48" stop-color="#7f86ce"/><stop offset=".9" stop-color="#333173"/><stop offset="1" stop-color="#c3dfff"/>
+  </linearGradient>
+  <linearGradient id="screen" x1="0" y1="0" x2=".98" y2=".97">
+   <stop stop-color="#5265fc"/><stop offset=".4" stop-color="#4233cd"/><stop offset=".76" stop-color="#201571"/><stop offset="1" stop-color="#32288f"/>
+  </linearGradient>
+  <linearGradient id="rim" x1=".1" x2=".95" y1=".1" y2=".85">
+   <stop stop-color="#edfbff"/><stop offset=".18" stop-color="#aea8f8"/><stop offset=".42" stop-color="#504b9e"/><stop offset=".75" stop-color="#1b1b50"/><stop offset="1" stop-color="#9abaff"/>
+  </linearGradient>
+  <linearGradient id="wave" x2=".42" y2=".91">
+   <stop stop-color="#f3d2ff"/><stop offset=".2" stop-color="#c195ff"/><stop offset=".65" stop-color="#6b46ff"/><stop offset="1" stop-color="#362bcd"/>
+  </linearGradient>
+  <linearGradient id="blue" x1=".48" y1="0" x2=".53" y2=".96">
+   <stop stop-color="#75fdff"/><stop offset=".24" stop-color="#53baff"/><stop offset=".84" stop-color="#214cfc"/><stop offset="1" stop-color="#5d4aff"/>
+  </linearGradient>
+  <linearGradient id="touch" x1="0" x2=".9" y1=".93" y2="0">
+   <stop stop-color="#102775"/><stop offset=".43" stop-color="#384af1"/><stop offset="1" stop-color="#7d9cff"/>
+  </linearGradient>
+  <linearGradient id="floor" x1=".42" x2=".55" y1="0" y2=".97">
+   <stop stop-color="#c5ceff"/><stop offset=".54" stop-color="#7e87cd"/><stop offset=".9" stop-color="#6a6bb1"/><stop offset="1" stop-color="#a7b5f4"/>
+  </linearGradient>
+  <linearGradient id="shine" x1=".17" y1=".15" x2=".9" y2=".73">
+   <stop stop-color="#edffff" stop-opacity=".34"/><stop offset=".65" stop-color="white" stop-opacity="0"/>
+  </linearGradient>
+  <radialGradient id="halo">
+   <stop stop-color="#8c92ff" stop-opacity=".94"/><stop offset="1" stop-color="#6961ff" stop-opacity="0"/>
+  </radialGradient>
+  <clipPath id="screenarea"><rect width="171" height="106" rx="4"/></clipPath>
+  <clipPath id="phone"><rect x="0" width="56" height="113" rx="9.8"/></clipPath>
+ </defs>
+ <ellipse cx="138" cy="129" rx="137" ry="102" fill="url(#halo)" opacity=".65"/>
+ <g transform="rotate(-10 143 117)">
+  <g transform="matrix(1 .12 -.08 1 62 32)">
+   <rect x="-4" y="-6" width="184" height="119" rx="9" fill="url(#case)"/>
+   <rect x="-6" y="-5" width="184" height="118" rx="9" stroke="url(#rim)" stroke-width="1.4" fill="#111434"/>
+   <g clip-path="url(#screenarea)">
+    <rect width="171" height="106" fill="url(#screen)"/>
+    <path d="M-8 10Q17 75 71 36C106 10 98 -6 156 -6L173 87 -7 92Z" fill="url(#wave)"/>
+    <path d="M-7 5C17 63 48 76 91 35Q120 0 180 -6V114H0Z" fill="#3a1caa"/>
+    <path d="M-6 -10C11 28 51 82 91 57Q164 12 190 39V110H-5Z" fill="url(#blue)"/>
+    <path d="M-13 74C34 92 64 17 99 34S148 80 184 39V122H-6Z" fill="url(#wave)"/>
+    <path d="M-9 95C29 94 60 29 93 43C122 55 135 86 179 52V117H-9Z" fill="url(#screen)" opacity=".86"/>
+    <path d="M-3 109C36 94 40 64 93 76Q135 89 175 30V112H0Z" fill="url(#blue)" opacity=".83"/>
+    <path d="M-3 97C30 111 96 73 99 79Q128 81 174 49V120H0Z" fill="url(#touch)"/>
+    <path d="M0 0H130L49 106H0Z" fill="url(#shine)"/>
+   </g>
+   <circle cx="86" cy="-2.3" r="1.2" fill="#666892"/>
+  </g>
+  <path d="M48 137 230 159 184 187Q181 189 169 188L7 165Q1 163 2 157Z" fill="url(#rim)"/>
+  <path d="M48 137 230 159 181 183Q180 184 170 183L4 159Q0 158 4 156Z" fill="url(#floor)" stroke="url(#case)" stroke-width=".9"/>
+  <path d="M57 140 211 159 180 174 25 153Z" fill="#242350"/>
+  <g stroke="#8488bc" stroke-width=".84">
+   <path d="M47 139L14 153m45 -13-32 15m44 -13-30 15m42 -14-30 15m42 -14-31 16m44 -14-31 15m43 -14-31 15m43 -13-31 15m43 -14-31 16m43 -14-31 16m44 -14-30 15m42 -14-32 15m44 -13-32 15m44 -14-32 16"/>
+   <path d="M40 140 215 162M34 143 209 165M27 146 202 168M21 149 196 172"/>
+  </g>
+  <path d="m78 162 53 7-11 6-55-8Z" fill="#9298dd" stroke="#626caa" stroke-width=".8"/>
+  <path d="m74 170 35 4.8q-2 2-9 1l-22-3Z" fill="#394572"/>
+ </g>
+ <g transform="rotate(9 210 132) translate(182 77)">
+  <rect x="-3" y="-4.3" width="66" height="122" rx="14" stroke="url(#rim)" stroke-width="1.5" fill="url(#case)"/>
+  <path d="M63 22v18M63 49v12" stroke="#c0ceff" stroke-width="1.6" stroke-linecap="round"/>
+  <rect x="-4.5" y="-3.5" width="64.5" height="121" rx="13.5" fill="#121433" stroke="url(#case)" stroke-width="1.5"/>
+  <g clip-path="url(#phone)">
+   <rect width="56" height="113" fill="url(#touch)"/>
+   <path d="M-5 19C12 47 21 54 33 50Q45 45 61 10V125H-4Z" fill="url(#blue)"/>
+   <path d="M-4 96C22 72 19 31 40 26Q51 23 66 37V120H-4Z" fill="url(#wave)"/>
+   <path d="M-5 103Q23 89 34 58T60 48V122H-4Z" fill="url(#screen)"/>
+   <path d="M-4 47C12 48 24 75 45 76Q55 76 64 69V117H-4Z" fill="url(#blue)"/>
+   <path d="M0 0H51L0 96Z" fill="url(#shine)"/>
+   <rect x="19.5" y="3" width="17" height="4.5" rx="2.25" fill="#141530"/>
+   <path d="M21 109.2H35" stroke="white" stroke-width="1.45" stroke-linecap="round"/>
+  </g>
+ </g>
+ <g transform="translate(122 86)" stroke="#fff" stroke-width="5.4" stroke-linecap="round">
+  <path d="M-22 -8Q0 -27 22 -8M-14 1Q0 -11 14 1M-6 10Q0 5 6 10"/>
+  <circle cy="18" r="3.1" fill="white" stroke="none"/>
+ </g>
+</svg>

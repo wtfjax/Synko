@@ -1,0 +1,401 @@
+package br.com.synko.previa;
+
+import android.app.*;
+import android.content.*;
+import android.content.pm.ServiceInfo;
+import android.net.Uri;
+import android.net.wifi.WifiManager;
+import android.os.*;
+import android.util.Base64;
+import org.json.*;
+import java.io.*;
+import java.net.*;
+import java.nio.charset.StandardCharsets;
+import java.util.*;
+import java.util.concurrent.*;
+import javax.net.ssl.*;
+import static br.com.synko.previa.Wire.*;
+
+public final class LinkService extends Service {
+    interface Screen { void event(String json); }
+    final class Connection extends Binder { LinkService get(){ return LinkService.this; } }
+    private final Connection binder=new Connection();
+    final Handler main=new Handler(Looper.getMainLooper());
+    final ExecutorService background=Executors.newFixedThreadPool(4);
+    final ExecutorService prepare=Executors.newSingleThreadExecutor();
+    final ScheduledExecutorService pulse=Executors.newSingleThreadScheduledExecutor();
+    final Map<String,JSONObject> messages=new LinkedHashMap<>();
+    final Map<String,Uri> locations=new HashMap<>();
+    final String name="22111317PG".equals(Build.MODEL)?"POCO X5 5G":friendly(Build.MODEL,"Android");
+    final Object book=new Object();
+    volatile boolean stopped,visible,accepting=true;
+    volatile Session active;
+    volatile Screen screen;
+    volatile Identity identity;
+    volatile SSLServerSocket listener;
+    volatile DatagramSocket udp;
+    volatile String addresses="",groupIp="",groupName="",groupPass="",error="";
+    volatile boolean buildingGroup;
+    volatile long lastVisible=System.currentTimeMillis(),inviteAfter=0;
+    WifiManager.MulticastLock wifiLock;
+    PowerManager.WakeLock wake;
+    SharedPreferences prefs;
+    DirectGroup direct;
+    DirectPassword password;
+    static final String CHANNEL="synko_conexoes";
+    static String friendly(String name,String fallback){
+        if(name==null||name.trim().isEmpty())return fallback;
+        name=name.replaceAll("[^\\p{L}\\p{Nd} _.-]","").trim();
+        return name.isEmpty()?fallback:name.substring(0,Math.min(44,name.length()));
+    }
+    static boolean busy(String s){return "queued".equals(s)||"running".equals(s)||"paused".equals(s)||"waiting".equals(s);}
+    @Override public IBinder onBind(Intent intent){return binder;}
+    @Override public void onCreate(){
+        super.onCreate();
+        prefs=getSharedPreferences("synko-live-v1",MODE_PRIVATE);
+        NotificationManager nm=getSystemService(NotificationManager.class);
+        nm.createNotificationChannel(new NotificationChannel(CHANNEL,"Conexão local",NotificationManager.IMPORTANCE_LOW));
+        startForeground(802,notification(),ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE);
+        password=new DirectPassword(prefs);direct=new DirectGroup(this);
+        wake=getSystemService(PowerManager.class).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK,"Synko:Transfers");
+        wake.setReferenceCounted(false);
+        restore();
+        background.execute(()->{
+            try{
+                LocalFiles.cleanPending(this);
+                identity=new Identity();
+                if(!identity.pin.equals(prefs.getString("identity",""))){
+                    prefs.edit().remove("token").remove("peer").putString("identity",identity.pin).commit();
+                }
+                if(stopped)return;
+                SSLServerSocket l=(SSLServerSocket)identity.context.getServerSocketFactory().createServerSocket();
+                l.setReuseAddress(true);l.bind(new InetSocketAddress("0.0.0.0",PORT),6);
+                listener=l;
+                if(stopped){l.close();return;}
+                background.execute(this::discover);
+                state();
+                while(!stopped){
+                    SSLSocket s=(SSLSocket)l.accept();
+                    if(stopped||!accepting||active!=null||(!trusted()&&!visible)||System.currentTimeMillis()<inviteAfter||!local(s.getInetAddress(),s.getLocalAddress())){
+                        s.close();continue;
+                    }
+                    Session next=new Session(this,s);
+                    synchronized(this){
+                        if(stopped||active!=null||!accepting){s.close();continue;}
+                        active=next;
+                    }
+                    background.execute(next);
+                }
+            }catch(Exception e){
+                if(!stopped){error="Não foi possível iniciar a conexão local. Feche e abra o Synko.";state();}
+            }
+        });
+        pulse.scheduleAtFixedRate(this::maintain,0,3,TimeUnit.SECONDS);
+    }
+    private Notification notification(){
+        PendingIntent open=PendingIntent.getActivity(this,0,new Intent(this,MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
+        PendingIntent end=PendingIntent.getService(this,3,new Intent(this,LinkService.class).setAction("synko.STOP"),PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
+        Session current=active;
+        String info=!accepting?"Conexão pausada":current!=null&&current.connected?"Conectado a "+current.peer:current!=null&&current.waiting?"Confirme a conexão no Synko":"Aguardando o computador na rede local";
+        return new Notification.Builder(this,CHANNEL).setSmallIcon(R.drawable.status).setContentTitle("Synko")
+            .setContentText(info).setOnlyAlertOnce(true).setVisibility(Notification.VISIBILITY_PRIVATE)
+            .setContentIntent(open).setOngoing(true).addAction(R.drawable.status,"Desconectar",end).build();
+    }
+    @Override public int onStartCommand(Intent i,int flags,int id){
+        if(i!=null&&"synko.STOP".equals(i.getAction())){
+            disconnect();
+            if(!visible)stopSelf();
+        }
+        return START_NOT_STICKY;
+    }
+    @Override public void onTaskRemoved(Intent i){stopSelf();}
+    void setVisible(boolean seen){
+        visible=seen;lastVisible=System.currentTimeMillis();
+        if(seen)state();
+    }
+    private void maintain(){
+        if(stopped)return;
+        try{
+            Session c=active;
+            if(c!=null&&c.connected)c.heartbeat();
+            if(c!=null&&!c.connected&&System.currentTimeMillis()-c.begun>105000)c.shutdown();
+            if(!visible&&c==null&&System.currentTimeMillis()-lastVisible>120000&&!buildingGroup&&groupName.isEmpty())main.post(this::stopSelf);
+            if(c!=null&&c.inTransfer()){
+                if(!wake.isHeld())wake.acquire(15*60*1000L);
+            }else if(wake.isHeld())wake.release();
+            StringBuilder sb=new StringBuilder();
+            for(InterfaceAddress a:addresses()){
+                String addr=a.getAddress().getHostAddress();
+                if(sb.length()!=0)sb.append(" · ");
+                sb.append(addr);
+            }
+            if(!addresses.equals(sb.toString())){addresses=sb.toString();state();}
+            if(!groupIp.isEmpty()&&!addresses.contains(groupIp))main.post(()->direct.checkGroup());
+            synchronized(this){
+                boolean need=visible&&accepting&&(c==null);
+                if(need&&wifiLock==null){
+                    WifiManager m=(WifiManager)getApplicationContext().getSystemService(WIFI_SERVICE);
+                    wifiLock=m.createMulticastLock("SynkoDiscovery");wifiLock.setReferenceCounted(false);
+                }
+                if(need&&!wifiLock.isHeld())wifiLock.acquire();
+                if(!need&&wifiLock!=null&&wifiLock.isHeld())wifiLock.release();
+            }
+        }catch(Exception ignored){}
+    }
+    void discover(){
+        byte[] buf=new byte[160];long bucket=0;int amount=0;
+        try(DatagramSocket ds=new DatagramSocket(null)){
+            ds.setReuseAddress(false);ds.setBroadcast(true);ds.bind(new InetSocketAddress("0.0.0.0",DISCOVERY));udp=ds;
+            while(!stopped){
+                DatagramPacket p=new DatagramPacket(buf,buf.length);ds.receive(p);
+                if(!accepting||active!=null||(!visible&&!trusted()))continue;
+                String req=new String(p.getData(),0,p.getLength(),StandardCharsets.US_ASCII);
+                if(!req.matches("SYNKO\\?1:[0-9a-f]{32}"))continue;
+                long now=System.currentTimeMillis()/1000;
+                if(now!=bucket){bucket=now;amount=0;}
+                if(++amount>10||!local(p.getAddress(),null))continue;
+                String label=Base64.encodeToString(utf(name),Base64.NO_WRAP);
+                byte[] resp=utf("SYNKO!1:"+req.substring(8)+":"+identity.pin+":"+label);
+                ds.send(new DatagramPacket(resp,resp.length,p.getAddress(),p.getPort()));
+            }
+        }catch(Exception ignored){/* A entrada de IP continua disponível. */}
+    }
+    boolean trusted(){return prefs.contains("token")&&prefs.contains("peer");}
+    String token(){return prefs.getString("token","");}
+    void remember(String peer,String token)throws Exception{
+        require(prefs.edit().putString("peer",peer).putString("token",token).commit());
+    }
+    void event(JSONObject e){Screen s=screen;if(s!=null&&!stopped)s.event(e.toString());}
+    void toast(String text){event(obj("k","toast","text",text));}
+    JSONObject snapshot(){
+        Session c=active;
+        boolean online=c!=null&&c.connected;
+        String status=!error.isEmpty()?"error":!accepting?"off":online?"online":c!=null&&c.waiting?"pair":listener==null?"starting":"idle";
+        return obj("k","state","state",status,"known",trusted(),"self",name,
+            "peer",c!=null&&(online||c.waiting)?c.peer:prefs.getString("peer",""),
+            "ip",online?c.host:"","addr",addresses,"code",c!=null&&c.waiting?c.code:"",
+            "mode",online&&c.localIp.equals(groupIp)?"Wi-Fi Direct":"Wi-Fi local","error",error,
+            "direct",groupName,"groupIp",groupIp,"building",buildingGroup,"customPass",password.custom());
+    }
+    void state(){
+        event(snapshot());
+        if(!stopped)try{getSystemService(NotificationManager.class).notify(802,notification());}catch(Exception ignored){}
+    }
+    void sync(){
+        synchronized(book){event(obj("k","sync","items",new JSONArray(messages.values())));}
+        event(snapshot());
+    }
+    void groupStatus(){event(obj("k","group","ssid",groupName,"pass",groupPass,"addr",groupIp));}
+    void quitSession(Session session){
+        synchronized(this){
+            if(active!=session)return;
+            active=null;
+            if(!session.everConnected)inviteAfter=System.currentTimeMillis()+1400;
+        }
+        lastVisible=System.currentTimeMillis();
+        failPending();state();
+    }
+    void disconnect(){
+        accepting=false;
+        Session s=active;if(s!=null)s.shutdown();
+        main.post(()->direct.stop());
+        state();
+    }
+    void forget(){
+        disconnect();
+        prefs.edit().remove("token").remove("peer").apply();
+        clearHistory();
+        state();
+    }
+    void clearHistory(){
+        synchronized(book){
+            Iterator<Map.Entry<String,JSONObject>> it=messages.entrySet().iterator();
+            while(it.hasNext()){
+                Map.Entry<String,JSONObject> e=it.next();
+                if(!busy(e.getValue().optString("s"))){locations.remove(e.getKey());it.remove();}
+            }
+            save();sync();
+        }
+    }
+    void restore(){
+        synchronized(book){
+            try{
+                JSONArray array=new JSONArray(prefs.getString("log","[]"));
+                for(int i=0;i<array.length();i++){
+                    JSONObject row=array.getJSONObject(i),m=row.getJSONObject("item");
+                    String id=id(m);
+                    if(busy(m.optString("s")))m.put("s","failed");
+                    messages.put(id,m);
+                    if(row.has("uri")){
+                        Uri uri=Uri.parse(row.getString("uri"));
+                        if(LocalFiles.localUri(uri))locations.put(id,uri);
+                    }
+                }
+            }catch(Exception ignored){}
+        }
+    }
+    void save(){
+        synchronized(book){
+            JSONArray list=new JSONArray();
+            for(JSONObject m:messages.values()){
+                Uri uri=locations.get(m.optString("id"));
+                list.put(obj("item",m,"uri",uri!=null?uri.toString():null));
+            }
+            prefs.edit().putString("log",list.toString()).apply();
+        }
+    }
+    boolean exists(String id){synchronized(book){return messages.containsKey(id);}}
+    Uri location(String id){synchronized(book){return locations.get(id);}}
+    void record(JSONObject m,Uri uri,boolean persist){
+        synchronized(book){
+            String id=m.optString("id");
+            if(!validId(id))return;
+            messages.put(id,m);
+            if(uri!=null)locations.put(id,uri);
+            while(messages.size()>150){
+                String first=null;
+                for(Map.Entry<String,JSONObject> e:messages.entrySet())if(!busy(e.getValue().optString("s"))){first=e.getKey();break;}
+                if(first==null)break;
+                locations.remove(first);messages.remove(first);
+            }
+            event(obj("k","item","item",m));
+            if(persist)save();
+        }
+    }
+    void update(String id,String status,long loaded,long rate,String hash,Uri location,String actualName){
+        synchronized(book){
+            try{
+                JSONObject m=messages.get(id);
+                if(m==null||!busy(m.optString("s")))return;
+                m.put("s",status);
+                if(loaded>=0)m.put("loaded",loaded);
+                m.put("rate",rate);
+                if(hash!=null)m.put("sha",hash);
+                if(actualName!=null)m.put("saved",actualName);
+                record(m,location,!busy(status));
+            }catch(Exception ignored){}
+        }
+    }
+    void failPending(){
+        synchronized(book){
+            for(String id:new ArrayList<>(messages.keySet()))update(id,"failed",-1,0,null,null,null);
+        }
+    }
+    void offerUris(List<Uri> uris,boolean isFolder){
+        Session session=active;if(session==null||!session.connected)return;
+        prepare.execute(()->{
+            for(Uri uri:uris){
+                if(stopped||active!=session||!session.connected)break;
+                try{
+                    if(isFolder)toast("Preparando a pasta em ZIP…");
+                    LocalFiles.Source source=isFolder?LocalFiles.folder(this,uri):LocalFiles.document(this,uri);
+                    session.enqueue(source);
+                }catch(Exception e){toast("Não consegui preparar o item. Confira o acesso, o espaço e o limite de 32 GB.");}
+            }
+        });
+    }
+    private static final int MEDIA_LIMIT=2*1024*1024;
+    private boolean mediaHeader(byte[] bytes,boolean voice){
+        if(bytes.length<32||bytes.length>MEDIA_LIMIT)return false;
+        if(voice)return bytes[0]==0x1a&&(bytes[1]&255)==0x45&&(bytes[2]&255)==0xdf&&(bytes[3]&255)==0xa3;
+        return (bytes[0]&255)==0xff&&(bytes[1]&255)==0xd8&&(bytes[2]&255)==0xff;
+    }
+    // Apenas a mídia confirmada sai da memória. O par ainda precisa ser o mesmo.
+    private void capture(Session peer,JSONObject cmd){
+        if(peer==null||!peer.connected||!visible){event(obj("k","captured","ok",false));return;}
+        prepare.execute(()->{
+            boolean submitted=false;
+            try{
+                String type=cmd.getString("type");
+                boolean voice="voice".equals(type);
+                require(voice||"photo".equals(type));
+                int duration=cmd.getInt("seconds");
+                require(!voice||duration>=1&&duration<=120);
+                byte[] data=Base64.decode(cmd.getString("data"),Base64.NO_WRAP);
+                require(mediaHeader(data,voice));
+                String name=voice?"Synko-Voz-"+duration+"s-"+random(4)+".webm":"Synko-Foto-"+random(4)+".jpg";
+                require(!stopped&&peer==active&&peer.connected);
+                try(LocalFiles.Sink file=new LocalFiles.Sink(this,name,data.length)){
+                    file.write(data,data.length);require(peer==active&&peer.connected);file.publish();
+                    LocalFiles.Source source=new LocalFiles.Source();
+                    source.uri=file.uri;source.name=name;source.size=data.length;
+                    require(peer==active&&peer.connected);submitted=peer.enqueue(source);
+                }
+            }catch(Exception ignored){}
+            event(obj("k","captured","ok",submitted));
+        });
+    }
+    private void voice(String id){
+        prepare.execute(()->{
+            String data="";
+            try{
+                Uri uri;int size;
+                synchronized(book){
+                    JSONObject m=messages.get(id);uri=locations.get(id);
+                    require(m!=null&&LocalFiles.localUri(uri)&&"file".equals(m.optString("kind"))&&"done".equals(m.optString("s")));
+                    require(m.getString("name").matches("Synko-Voz-[1-9][0-9]{0,2}s-[a-f0-9]{8}\\.webm"));
+                    long length=m.getLong("size");require(length>=32&&length<=MEDIA_LIMIT);size=(int)length;
+                }
+                try(DataInputStream input=new DataInputStream(getContentResolver().openInputStream(uri))){
+                    byte[] bytes=new byte[size];input.readFully(bytes);require(input.read()==-1&&mediaHeader(bytes,true));
+                    data=Base64.encodeToString(bytes,Base64.NO_WRAP);
+                }
+            }catch(Exception ignored){}
+            event(obj("k","voice","id",id,"data",data));
+        });
+    }
+    void image(String id,boolean large){
+        Uri uri=location(id);
+        if(uri==null)return;
+        prepare.execute(()->{
+            try{
+                String data=LocalFiles.thumbnail(getContentResolver(),uri,large?1440:420);
+                event(obj("k","image","id",id,"data",data,"large",large));
+            }catch(Exception ignored){}
+        });
+    }
+    void command(JSONObject cmd){
+        String k=cmd.optString("k");
+        Session s=active;
+        switch(k){
+            case "sync":sync();break;
+            case "wake":accepting=true;inviteAfter=0;state();break;
+            case "disconnect":disconnect();break;
+            case "forget":forget();break;
+            case "erase":clearHistory();break;
+            case "approve":case "reject":
+                if(s!=null&&s.waiting&&s.code.equals(cmd.optString("code")))s.decide("approve".equals(k));break;
+            case "details":groupStatus();break;
+            case "password":
+                if(!visible||!cmd.has("value"))return;
+                background.execute(()->{
+                    boolean ok=false;
+                    try{ok=password.store(cmd.getString("value"));}catch(Exception ignored){}
+                    event(obj("k","password","ok",ok,"customPass",password.custom()));
+                    if(ok)event(snapshot());
+                });
+                break;
+            case "direct-off":direct.stop();break;
+            case "capture":capture(s,cmd);break;
+            case "voice":voice(cmd.optString("id"));break;
+            case "image":image(cmd.optString("id"),cmd.optBoolean("large"));break;
+            default:
+                if(s==null||!s.connected){toast("Conecte o computador primeiro.");return;}
+                if("text".equals(k))s.text(cmd.optString("text"));
+                if("sample".equals(k))s.enqueue(LocalFiles.sample());
+                if("pause".equals(k)||"resume".equals(k)||"cancel".equals(k))s.control(cmd.optString("id"),k,true);
+        }
+    }
+    @Override public void onDestroy(){
+        stopped=true;screen=null;accepting=false;
+        if(active!=null)active.shutdown();
+        if(direct!=null)direct.close();
+        if(listener!=null)try{listener.close();}catch(Exception ignored){}
+        if(udp!=null)udp.close();
+        synchronized(this){if(wifiLock!=null&&wifiLock.isHeld())wifiLock.release();}
+        if(wake!=null&&wake.isHeld())wake.release();
+        pulse.shutdownNow();background.shutdownNow();prepare.shutdownNow();
+        failPending();
+        super.onDestroy();
+    }
+}

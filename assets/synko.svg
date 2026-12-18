@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <defs>
+    <linearGradient id="t" x1="6" x2="49" y1="33" y2="9" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#1f2227"/><stop offset=".49" stop-color="#747980"/><stop offset="1" stop-color="#242528"/>
+    </linearGradient>
+    <linearGradient id="b" x1="14" x2="56" y1="56" y2="27" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#17191c"/><stop offset=".46" stop-color="#414449"/><stop offset="1" stop-color="#a6aab0"/>
+    </linearGradient>
+  </defs>
+  <path d="M38 5H54.4C57.1 5 58.5 8.4 56.5 10.3L48.8 18H29.4C25.6 18 23.6 19.1 21.8 21L7 35.8C4.7 38.1 1 36.4 1.9 33.2L5.7 20.2C8.3 11.3 16.5 5 25.8 5Z" fill="url(#t)" transform="translate(2 1)"/>
+  <path d="M8.9 42.9 30 21.8C30.6 21.2 31.6 20.8 32.7 20.8h18L29.1 42.4C28.5 43 27.7 43.4 26.5 43.4H9.1Z" fill="url(#b)" transform="translate(2 0)"/>
+  <path d="M38 5H54.4C57.1 5 58.5 8.4 56.5 10.3L48.8 18H29.4C25.6 18 23.6 19.1 21.8 21L7 35.8C4.7 38.1 1 36.4 1.9 33.2L5.7 20.2C8.3 11.3 16.5 5 25.8 5Z" transform="rotate(180 32 32) translate(2 1)" fill="url(#b)"/>
+</svg>

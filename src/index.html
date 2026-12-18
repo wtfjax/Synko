@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="pt-BR" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#f8f9fb">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data: blob:; media-src data: blob:; font-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>Synko</title>
+  <link rel="icon" type="image/svg+xml" href="@logo">
+  <style>/*STYLE*/</style>
+  <noscript><style>#opening{display:none}</style></noscript>
+</head>
+<body>
+  <div id="opening" aria-hidden="true">
+    <img src="@appIcon" alt="" width="96" height="96">
+    <strong>Synko</strong>
+    <span>Abrindo o Synko…</span>
+  </div>
+  <svg aria-hidden="true" class="sprites" xmlns="http://www.w3.org/2000/svg"><defs><!--ICONS--></defs></svg>
+  <div class="scenery" aria-hidden="true">
+    <svg viewBox="0 0 1080 860" preserveAspectRatio="none">
+      <defs>
+        <linearGradient id="fall" x1=".36" y1=".26" x2=".91" y2=".87">
+          <stop stop-color="#9da0a6" stop-opacity="0"/><stop offset=".28" stop-color="#fdfdfd" stop-opacity=".4"/>
+          <stop offset=".48" stop-color="#d7dade"/><stop offset=".65" stop-color="#fbfcfd"/><stop offset="1" stop-color="#a2a6ae"/>
+        </linearGradient>
+        <linearGradient id="foil" x1=".32" y1=".32" x2=".67" y2=".8">
+          <stop stop-color="#fff"/><stop offset=".34" stop-color="#c5c9ce"/><stop offset=".48" stop-color="#9499a0"/>
+          <stop offset=".62" stop-color="#e5e6e9"/><stop offset=".75" stop-color="#fff"/><stop offset="1" stop-color="#b2b5bc"/>
+        </linearGradient>
+        <linearGradient id="silk" x1=".04" y1=".77" x2=".93" y2=".53">
+          <stop stop-color="#f7f7fa"/><stop offset=".29" stop-color="#c2c6cc"/>
+          <stop offset=".49" stop-color="#eceef0"/><stop offset=".65" stop-color="#fff"/><stop offset=".84" stop-color="#b4b8bf"/><stop offset="1" stop-color="#f5f5f6"/>
+        </linearGradient>
+        <linearGradient id="hair" x1="0" x2="1" y1="1" y2="0">
+          <stop stop-color="#fff" stop-opacity="0"/><stop offset=".17" stop-color="#fff"/><stop offset=".41" stop-color="#868993" stop-opacity=".28"/>
+          <stop offset=".77" stop-color="#fff"/><stop offset="1" stop-color="#fff" stop-opacity="0"/>
+        </linearGradient>
+        <linearGradient id="frost" x1=".5" y1=".3" x2=".46" y2=".96">
+          <stop stop-color="#fff" stop-opacity=".14"/><stop offset=".43" stop-color="#fff" stop-opacity=".85"/><stop offset=".75" stop-color="#f6f7f9" stop-opacity=".35"/><stop offset="1" stop-color="#acafb6" stop-opacity=".64"/>
+        </linearGradient>
+      </defs>
+      <path d="M-60 613C226 440 516 1004 811 443S1141 54 1250 -3V902H-60Z" fill="url(#fall)"/>
+      <path d="M-136 750C216 290 410 1109 818 483C970 251 995 95 1200 41V1150H-136Z" fill="url(#foil)"/>
+      <path d="M-90 830C262 316 484 975 811 514C990 262 1106 375 1200 95V1100H-90Z" fill="url(#silk)" stroke="#fff" stroke-opacity=".93" stroke-width="2"/>
+      <g class="wisps" fill="none" stroke="url(#hair)" stroke-width="1.2"></g>
+      <path d="M-160 892C329 365 668 898 1200 405V1080H-160Z" fill="url(#frost)" stroke="url(#hair)" stroke-width="2"/>
+      <path d="M-110 940C342 412 805 1049 1200 531V1000H-110Z" fill="url(#silk)" stroke="#fff" stroke-width="1.6" opacity=".9"/>
+    </svg>
+  </div>
+  <div id="app">
+    <aside id="home" aria-label="Navegação principal"></aside>
+    <main id="conversation" aria-label="Conversa"></main>
+    <aside id="details" aria-label="Detalhes do dispositivo" hidden></aside>
+  </div>
+  <dialog id="overlay" aria-labelledby="modal-title"></dialog>
+  <div id="toast" role="status" aria-live="polite" aria-atomic="true"></div>
+  <noscript>O Synko precisa do JavaScript para abrir.</noscript>
+  <script>const ASSETS=/*MEDIA*/;</script>
+  <script>/*SCRIPT*/</script>
+</body>
+</html>

@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Synko · Prévia dos temas</title>
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;overflow:hidden;height:100%;scrollbar-width:none}
+body{display:grid;place-items:center;background:#dfe1e5;background-image:
+ radial-gradient(ellipse at 75% 120%,#a0a6af90,transparent 50%),
+ radial-gradient(ellipse at 12% 15%,#fff 1%,transparent 60%),
+ linear-gradient(125deg,#eff1f4,#cbcdd2 70%,#fff);font-family:'Segoe UI',sans-serif;isolation:isolate}
+body:before,body:after{content:"";pointer-events:none;position:absolute;width:166vw;height:115vh;border-radius:50%;z-index:-1;box-shadow:0 -1px 1px #fff9,0 -12px 50px #535d6a0c, inset 0 1px 2px white}
+body:before{top:51vh;left:-23vw;transform:rotate(-14deg);background:linear-gradient(170deg,#ffffff75,#f3f5fb0a 32%)}
+body:after{top:60vh;right:-17vw;transform:rotate(16deg);background:linear-gradient(140deg,#b1b6c380,#fff8 64%)}
+#stage{width:1317px;height:858px;display:flex;align-items:center;justify-content:space-between;transform-origin:center;position:absolute}
+article{padding:7px;display:flex;position:relative;border-radius:42px;box-shadow:0 14px 30px -12px #2f354342,0 2px 5px -1px #11192733,inset 1px 1px 2px #fff,inset -1.5px -1px 1px #fff,0 0 0 .65px #52596130;background:linear-gradient(137deg,#fff,#c1c4c9 35%,#f7f8fa 58%,#adb2ba 85%,#fdfdfd)}
+article:last-child{background:linear-gradient(137deg,#f2f3f6,#85878c 14%,#393a3e 31%,#fcfcfc 39%,#7d8287 63%,#58595b 87%,#aeb5bb)}
+iframe{display:block;flex:none;width:393px;height:842px;border:0;border-radius:36px;box-shadow:0 0 0 .85px #7579805c;outline:none}
+</style></head>
+<body>
+<main id="stage" aria-label="Telas com conversa de exemplo">
+ <article><iframe title="Conversas" src="/?home&active"></iframe></article>
+ <article><iframe title="Mensagem no tema claro" src="/?"></iframe></article>
+ <article><iframe title="Mensagem no tema preto" src="/?black&voice"></iframe></article>
+</main>
+<script>
+const stage=document.getElementById('stage');
+function fit(){stage.style.transform='scale('+Math.min(innerWidth/1430,innerHeight/962)+')'}
+window.addEventListener('resize',fit);fit();
+// Durante a validação, a única fonte de áudio é um oscilador sem saída nos alto-falantes.
+// Os controles abaixo pertencem à página de teste com permissões de sensores bloqueadas.
+async function exercise(){
+  if(window.running)return;
+  window.running=true;
+  const [home,chat,voice]=Array.from(document.querySelectorAll('iframe'),f=>f.contentWindow);
+  const ctl=(w,key)=>w.document.querySelector('[data-action="'+key+'"]');
+  const tap=(w,key)=>ctl(w,key).click();
+  const frame=()=>new Promise(r=>requestAnimationFrame(r));
+  const see=ms=>new Promise(r=>setTimeout(r,ms));
+  const ctx=new voice.AudioContext();
+  const stream=ctx.createMediaStreamDestination(),osc=ctx.createOscillator(),gain=ctx.createGain();
+  osc.connect(gain).connect(stream);osc.start();
+  Object.defineProperty(voice.navigator.mediaDevices,'getUserMedia',{configurable:true,value:async()=>stream.stream});
+  const results={}; window.report=results;
+  try{
+    await frame();window.first=performance.now();
+    tap(home,'tab:transfers'); await see(1480);
+    tap(home,'tab:files'); await see(1550);
+    tap(home,'tab:home'); await see(850);
+    tap(chat,'more');await see(1980);tap(chat,'more');await see(620);
+    ctx.resume().catch(()=>{});
+    const start=ctx.currentTime;
+    for(let i=0;i<45;i++)gain.gain.linearRampToValueAtTime(.04+.27*Math.abs(Math.sin(i*1.8)*Math.cos(i*.44)),start+i*.09);
+    tap(voice,'mic');await see(3310);
+    if(ctl(voice,'stop-voice'))tap(voice,'stop-voice');
+    await see(1550);
+    if(ctl(voice,'send-clip'))tap(voice,'send-clip');
+    await see(450);
+    if(voice.lastCapture?.[0]==='voice'){
+      const [,s,len]=voice.lastCapture;
+      voice.synkoReceive({k:'item',item:{id:'c'.repeat(32),kind:'file',out:true,name:'Synko-Voz-'+s+'s-573b014f.webm',at:new Date().setHours(10,23,18,0),size:Math.round(len*.75),s:'done'}});
+    }
+    await see(600);
+    const box=chat.document.getElementById('message');
+    box.focus();
+    for(const ch of 'Tudo certo por aqui!'){
+      box.value+=ch;box.dispatchEvent(new chat.Event('input',{bubbles:true}));await see(69);
+    }
+    await see(450);tap(chat,'send');box.blur();
+    await see(1260);tap(home,'settings');await see(1700);tap(home,'password');
+    await see(2520);
+    results.recorded=voice.lastCapture?.[0]==='voice';
+    results.sent=chat.posted.some(item=>item.k==='text');
+    results.password=!!ctl(home,'save-key');
+    results.elapsed=Math.round(performance.now()-window.first);
+    return results;
+  }finally{
+    osc.stop();stream.stream.getTracks().forEach(t=>t.stop());ctx.close();
+    window.running=false;
+  }
+}
+</script></body>
+</html>

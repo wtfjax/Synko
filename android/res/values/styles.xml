@@ -1,0 +1,12 @@
+<resources>
+    <color name="night">#111214</color>
+    <color name="paper">#f8f9fb</color>
+    <style name="SynkoTheme" parent="android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/paper</item>
+        <item name="android:statusBarColor">@color/paper</item>
+        <item name="android:navigationBarColor">@color/paper</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+        <item name="android:colorAccent">#85878D</item>
+    </style>
+</resources>
