@@ -104,6 +104,10 @@ for (const ios of [true,false]) {
   act('settings');act('color:night');last(command({k:'pref',key:'color',value:'night'}));
   assert.equal(node('html').dataset.theme,'night');act('motion');last(command({k:'pref',key:'motion',value:'off'}));
   act('about');assert.match(draw(),/Synko 0\.5/);
+  act('licenses');
+  assert.ok(test('ASSETS.licenses').includes(read('LICENSE','utf8').trim()),'Licença do Synko ausente');
+  assert.match(draw(),/MIT License/);
+  for (const name of ['Lucide','Manrope','WebView2','Go']) assert.ok(draw().includes(name),name);
   for(const n of nodes.values())for(const match of n.innerHTML.matchAll(/href="#i-([^"]+)"/g)){
     assert.ok(icons.has(match[1]),'Ícone ausente '+match[1]);
   }

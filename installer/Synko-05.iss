@@ -57,6 +57,7 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; Flags: unchecked
 
 [Files]
 Source: "{#AppBin}"; DestDir: "{app}"
+Source: "..\LICENSE"; DestDir: "{app}\Licencas"; DestName: "Synko.txt"; Flags: ignoreversion
 Source: "..\assets\licenses\Lucide.txt"; DestDir: "{app}\Licencas"; Flags: ignoreversion
 Source: "..\assets\licenses\Manrope.txt"; DestDir: "{app}\Licencas"; Flags: ignoreversion
 Source: "..\assets\licenses\WebView2*.txt"; DestDir: "{app}\Licencas"; Flags: ignoreversion

@@ -27,7 +27,7 @@ ART = ROOT / 'ios/App/Assets.xcassets/AppIcon.appiconset/Synko.png'
 VERSION = '0.5.0'
 APP = 'br.com.synko.Synko'
 NAME = 'Synko-' + VERSION
-LICENSES = [ROOT / 'assets/licenses/Lucide.txt', ROOT / 'assets/licenses/Manrope.txt',
+LICENSES = [ROOT / 'LICENSE', ROOT / 'assets/licenses/Lucide.txt', ROOT / 'assets/licenses/Manrope.txt',
             ROOT / 'ios/Go-LICENSE.txt', ROOT / 'desktop/purego-LICENSE.txt']
 
 

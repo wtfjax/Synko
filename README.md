@@ -1,6 +1,12 @@
 <p align="center"><img src="installer/mark.png" width="78" alt=""></p>
 <h1 align="center">Synko 0.5.0</h1>
 <p align="center">Mensagens e arquivos entre dois aparelhos na mesma rede, sem internet.</p>
+<p align="center">
+  <a href="https://github.com/wtfjax/Synko/releases/latest"><strong>Baixar o Synko</strong></a> ·
+  <a href="#primeira-conversa">Conectar aparelhos</a> ·
+  <a href="#como-contribuir">Como contribuir</a> ·
+  <a href="LICENSE">Licença MIT</a>
+</p>
 
 O Synko conecta **Android, iPhone, Windows, macOS e Linux**. Também dá para ligar dois aparelhos do mesmo sistema. Cada conversa guarda um vínculo próprio. Você pode começar no iPhone, enviar para o Android e receber uma resposta pela mesma conexão, sem passar pelo PC.
 
@@ -10,7 +16,7 @@ O Synko conecta **Android, iPhone, Windows, macOS e Linux**. Também dá para li
 
 ## Escolha o pacote
 
-Use a versão **0.5.0 nos dois aparelhos** para testar novos pares. Os nomes abaixo omitem o prefixo `Synko-0.5.0-`. Os aplicativos são distribuídos separadamente do ZIP do projeto.
+Na [página de downloads da versão 0.5.0](https://github.com/wtfjax/Synko/releases/tag/v0.5.0), escolha um aplicativo para cada aparelho. Use a **mesma versão nos dois**. Os nomes abaixo omitem o prefixo `Synko-0.5.0-`. O ZIP do projeto é para quem quer estudar ou modificar o código.
 
 | Sistema | Arquivo | Como abrir |
 | --- | --- | --- |
@@ -56,6 +62,35 @@ A matriz de testes cobre 25 combinações ordenadas de origem e destino, inclusi
 Também houve troca de dados do Windows com Linux virtual e entre dois Linux virtuais, execução dos pacotes Linux em amd64 e arm64 e teste da interface GTK/WebKit em ambiente gráfico virtual. No Windows, a integração com o núcleo e a importação dos perfis foram verificadas com dados de teste. O conteúdo do instalador foi comparado com o EXE portátil. O APK teve a assinatura conferida. No Mac e no iPhone foram inspecionados os executáveis e os pacotes.
 
 **Pendente na 0.5.0** • Instalação e uso em Mac, iPhone e Android físicos, compilação com o Xcode, caixas de permissão, sensores e validação do Wi-Fi Direct nos aparelhos. A imagem de Mac e Linux ilustra a interface com dados de exemplo.
+
+## Licença
+
+O Synko é um projeto de código aberto sob a [licença MIT](LICENSE). Você pode instalar, estudar, modificar e redistribuir o aplicativo, inclusive comercialmente. Mantenha o aviso de autoria e o texto da licença nas cópias e nas partes substanciais do código que distribuir. Você pode usar suas modificações sem enviá-las de volta a este projeto.
+
+A MIT se aplica ao trabalho original do Synko, inclusive nas versões [0.3.0](https://github.com/wtfjax/Synko/releases/tag/v0.3.0) e [0.5.0](https://github.com/wtfjax/Synko/releases/tag/v0.5.0). Os pacotes originais dessas versões foram gerados antes da inclusão do arquivo `LICENSE`. Ao redistribuí-los, inclua também [uma cópia da licença](LICENSE).
+
+Os componentes de terceiros mantêm suas próprias licenças e avisos. Consulte [Lucide](assets/licenses/Lucide.txt), [Manrope](assets/licenses/Manrope.txt), [WebView2](assets/licenses/WebView2.txt) e [seus avisos](assets/licenses/WebView2-Notice.txt), [Go](ios/Go-LICENSE.txt) e [purego](desktop/purego-LICENSE.txt).
+
+## Como contribuir
+
+Para modificar o Synko no seu computador, [baixe o código da branch principal](https://github.com/wtfjax/Synko/archive/refs/heads/main.zip) ou use o Git.
+
+```sh
+git clone https://github.com/wtfjax/Synko.git
+cd Synko
+```
+
+Com Node.js 18 ou posterior, você já pode gerar e testar a interface compartilhada sem conectar nenhum aparelho.
+
+```sh
+node tools/build.mjs --universal
+node tools/build.mjs --iphone
+node ios/tests/interface.mjs
+```
+
+Para propor uma mudança, crie uma cópia do repositório no GitHub pelo botão **Fork**. Trabalhe em uma branch da sua cópia, rode os [testes relevantes](#testes) e abra um [pull request](https://github.com/wtfjax/Synko/compare) explicando a mudança e em quais sistemas você a testou.
+
+Para [relatar um problema](https://github.com/wtfjax/Synko/issues/new), informe a versão, os sistemas dos dois aparelhos, os passos e o resultado esperado. Use arquivos de exemplo. Remova conversas, nomes de rede, endereços, códigos de pareamento, senhas e chaves de qualquer captura ou registro que compartilhar.
 
 ## Desenvolvimento
 

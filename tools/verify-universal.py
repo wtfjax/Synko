@@ -111,6 +111,7 @@ def verify_mac(page):
         check(meta['CFBundleShortVersionString'] == VERSION and meta['LSMinimumSystemVersion'] == '13.0', 'Mac version')
         check(meta['NSLocalNetworkUsageDescription'] and meta['NSDownloadsFolderUsageDescription'], 'Mac permissions')
         check(z.read('Como usar.txt') == (ROOT / 'desktop/USO.txt').read_bytes(), 'Mac instructions')
+        check(z.read(base + 'Resources/LICENSE') == (ROOT / 'LICENSE').read_bytes(), 'Mac license')
         resources = z.read(base + '_CodeSignature/CodeResources')
         contents = plistlib.loads(resources)['files2']
         check({n[len(base):] for n in z.namelist() if n.startswith(base + 'Resources/')} == set(contents), 'resource list')
@@ -173,6 +174,8 @@ def verify_linux(page):
         check(portable['Synko/synko'] == (binary, 0o755) and mode == 0o755, 'executable bits')
         check(files['usr/share/doc/synko/Como-usar.txt'][0] == portable['Synko/Como-usar.txt'][0]
               == (ROOT / 'desktop/USO.txt').read_bytes(), 'Linux guide')
+        check(files['usr/share/doc/synko/LICENSE'][0] == portable['Synko/Licencas/LICENSE'][0]
+              == (ROOT / 'LICENSE').read_bytes(), 'Linux license')
         check(binary[:6] == b'\x7fELF\x02\x01' and struct.unpack_from('<H', binary, 18)[0] == machine, arch)
         check(page in binary, 'Linux UI')
         print('Linux', arch, 'DEB + tar.gz OK')
@@ -214,7 +217,7 @@ def verify_windows(page):
     payload = decoder.decompress(setup[pos+1:], max_length=32 << 20)
     check(decoder.eof and payload.startswith(inno_compression_input(exe)), 'Windows setup executable mismatch')
     extra = payload[len(exe):]
-    for file in ('assets/licenses/Lucide.txt', 'assets/licenses/Manrope.txt', 'assets/licenses/WebView2-Notice.txt',
+    for file in ('LICENSE', 'assets/licenses/Lucide.txt', 'assets/licenses/Manrope.txt', 'assets/licenses/WebView2-Notice.txt',
                  'assets/licenses/WebView2.txt', 'ios/Go-LICENSE.txt'):
         license = (ROOT / file).read_bytes()
         check(license in extra, file)
@@ -240,7 +243,7 @@ def verify_apps():
 # Keep the distribution local and narrow. Only project files admitted by Git,
 # plus specific pre-built resources for the two Apple targets, are eligible.
 FOLDERS = {'src', 'ios', 'tools', 'tests', 'assets', 'installer', 'android', 'desktop', 'windows', 'docs'}
-TOP = {'README.md', '.gitattributes', '.gitignore'}
+TOP = {'README.md', 'LICENSE', '.gitattributes', '.gitignore'}
 EXTENSIONS = set('java txt sh mod sum go py cs js png iss json m plist xcprivacy h md xcconfig pbxproj xcscheme c html mjs ps1 css xml woff2 svg ico'.split())
 EXTRA = {'desktop/Synko.html', 'ios/Generated/Synko.html', 'ios/Generated/Interface.sha256'}
 EXTRA.update(f'ios/Generated/{a}/{v}' for a in ['iphoneos', 'iphonesimulator'] for v in ['Core.sha256', 'libSynko.a', 'libSynko.h'])
@@ -292,6 +295,8 @@ def verify_project(target):
         for manifest in ('Interface.sha256', 'iphoneos/Core.sha256', 'iphonesimulator/Core.sha256'):
             rows = z.read('Synko/ios/Generated/' + manifest).decode('utf-8').splitlines()
             check(rows, 'Empty Apple manifest ' + manifest)
+            if manifest == 'Interface.sha256':
+                check(digest(z.read('Synko/LICENSE')).hex() + '  ../LICENSE' in rows, 'Missing Synko license hash')
             for row in rows:
                 expected, rel = row.split('  ', 1)
                 member = posixpath.normpath(posixpath.join('Synko/ios', rel))
