@@ -16,6 +16,9 @@ final class Session implements Runnable {
     final SSLSocket socket;
     final long begun=System.currentTimeMillis();
     final String host,localIp;
+    final String sid=random(16);
+    final boolean client;
+    volatile boolean remoteDirect;
     final CountDownLatch consent=new CountDownLatch(1);
     final ExecutorService output=Executors.newSingleThreadExecutor();
     final ExecutorService controls=Executors.newSingleThreadExecutor();
@@ -27,17 +30,63 @@ final class Session implements Runnable {
     volatile Job incoming;
     Wire wire;
     Session(LinkService app,SSLSocket socket){
+        this(app,socket,false);
+    }
+    Session(LinkService app,SSLSocket socket,boolean client){
+        this.client=client;
         this.app=app;this.socket=socket;
         host=socket.getInetAddress().getHostAddress();
         localIp=socket.getLocalAddress().getHostAddress();
     }
     void decide(boolean ok){accepted=ok;consent.countDown();if(!ok)shutdown();}
     void handshake()throws Exception{
-        wire=new Wire(socket);
+        wire=new Wire(socket,client);
+        if(client){clientHandshake();}else{serverHandshake();}
+        require(!closing&&app.active==this&&app.accepting);
+        connected=true;everConnected=true;
+        socket.setSoTimeout(40000);
+        lastRead=lastPing=SystemClock.elapsedRealtime();
+        app.state();
+    }
+    void clientHandshake()throws Exception{
+        String pin=hex(digest().digest(socket.getSession().getPeerCertificates()[0].getEncoded()));
+        String old=app.token();
+        boolean fresh=old.isEmpty();
+        if(!fresh)require(matches(pin,app.prefs.getString("remotePin","")));
+        JSONObject hello=wire.expect("hello");
+        require(hello.optInt("v")==1);
+        peer=LinkService.friendly(get(hello,"name",48),"Dispositivo");
+        remoteDirect=hello.optBoolean("direct");
+        String nonce=random(32);
+        wire.send(obj("k","begin","v",1,"name",app.name,"commit",sha(nonce)));
+        String challenge=get(wire.expect("challenge"),"challenge",64);
+        require(challenge.matches("[0-9a-f]{64}"));
+        String transcript=PREFIX+pin+"|"+nonce+"|"+challenge;
+        wire.send(obj("k","proof","nonce",nonce,"proof",fresh?"":proof(old,transcript)));
+        JSONObject auth=wire.expect("auth");
+        require(auth.opt("pair") instanceof Boolean&&auth.getBoolean("pair")==fresh);
+        socket.setSoTimeout(90000);
+        if(fresh){
+            require(app.visible&&!closing&&app.active==this);
+            code=digits(transcript);waiting=true;app.state();
+            require(consent.await(87,TimeUnit.SECONDS)&&accepted&&!closing);
+            waiting=false;
+        }
+        wire.send(obj("k","confirm"));
+        JSONObject ready=wire.expect("ready");
+        String shared=fresh?get(ready,"token",64):old;
+        require(shared.matches("[0-9a-f]{64}")&&!closing&&app.active==this&&app.accepting);
+        socket.setSoTimeout(10000);
+        if(!fresh)peer=app.prefs.getString("peer",peer);
+        app.remember(this,peer,shared,pin);
+        wire.send(obj("k","paired"));
+        wire.expect("online");
+    }
+    void serverHandshake()throws Exception{
         wire.send(obj("k","hello","v",1,"name",app.name,"direct",localIp.equals(app.groupIp)));
         JSONObject begin=wire.expect("begin");
         require(begin.optInt("v")==1);
-        peer=LinkService.friendly(get(begin,"name",48),"Windows");
+        peer=LinkService.friendly(get(begin,"name",48),"Dispositivo");
         String commit=get(begin,"commit",64);
         require(commit.matches("[0-9a-f]{64}"));
         String challenge=random(32);
@@ -48,7 +97,7 @@ final class Session implements Runnable {
         String transcript=PREFIX+app.identity.pin+"|"+nonce+"|"+challenge;
         String oldToken=app.token();
         boolean known=!oldToken.isEmpty()&&matches(proof(oldToken,transcript),get(response,"proof",64));
-        if(!known&&(app.trusted()||!app.visible)){
+        if(!known&&(app.trusted()||!app.visible||!get(response,"proof",64).isEmpty())){
             wire.send(obj("k","blocked","reason",app.trusted()?"paired":"visible"));
             throw new IOException();
         }
@@ -69,13 +118,9 @@ final class Session implements Runnable {
         socket.setSoTimeout(10000);
         wire.expect("paired");
         require(!closing&&app.active==this&&app.accepting);
-        if(fresh)app.remember(peer,token);
-        else peer=app.prefs.getString("peer",peer);
+        if(!fresh)peer=app.prefs.getString("peer",peer);
+        app.remember(this,peer,token,"");
         wire.send(obj("k","online"));
-        connected=true;everConnected=true;
-        socket.setSoTimeout(40000);
-        lastRead=lastPing=SystemClock.elapsedRealtime();
-        app.state();
     }
     @Override public void run(){
         try{
@@ -109,7 +154,7 @@ final class Session implements Runnable {
                 }
                 android.util.Log.i("SynkoLink",diagnostic.toString());
             }
-            if(!closing&&everConnected)app.toast("Conexão interrompida. O Synko aguarda o computador.");
+            if(!closing&&everConnected)app.toast("Conexão interrompida. Mantenha os dois aparelhos na mesma rede.");
         }finally{
             shutdown();waiting=false;
             for(Job j:jobs.values())j.fail("failed");

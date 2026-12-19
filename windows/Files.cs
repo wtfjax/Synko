@@ -20,8 +20,26 @@ namespace Synko {
             }
             return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),"Downloads");
         }
+#if SYNKO_UNIVERSAL
+        public static readonly bool IphoneProfile=false;
+        public const string AppTitle="Synko · Universal";
+        public const string MutexPrefix=@"Local\Synko.Conexao.Universal.";
+        public static readonly string Root=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Synko","Universal");
+        public static readonly string Inbox=Path.Combine(Downloads(),"Synko");
+#elif SYNKO_IPHONE
+        // A second, portable PC window keeps the user's Android pairing intact.
+        public static readonly bool IphoneProfile=true;
+        public const string AppTitle="Synko · iPhone";
+        public const string MutexPrefix=@"Local\Synko.Conexao.iPhone.";
+        public static readonly string Root=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Synko","iPhone");
+        public static readonly string Inbox=Path.Combine(Downloads(),"Synko-iPhone");
+#else
+        public static readonly bool IphoneProfile=false;
+        public const string AppTitle="Synko";
+        public const string MutexPrefix=@"Local\Synko.Conexao.";
         public static readonly string Root=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Synko","Local");
         public static readonly string Inbox=Path.Combine(Downloads(),"Synko");
+#endif
         public static readonly string Cache=Path.Combine(Root,"Envios");
         public static string Clean(string input) {
             var name=Regex.Replace(input,"[\\p{Cc}\\\\/:*?\"<>|\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]","_").Trim().TrimEnd(' ','.');

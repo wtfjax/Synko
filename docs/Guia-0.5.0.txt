@@ -1,0 +1,59 @@
+SYNKO 0.5.0   /   GUIA RÁPIDO
+
+Troque mensagens e arquivos entre dois aparelhos na mesma rede.
+Podem ser dois computadores, dois celulares ou um de cada tipo,
+inclusive com o mesmo sistema. Para novos pares, use a versão
+0.5.0 nas duas pontas. A transferência funciona sem internet.
+
+ESCOLHA O ARQUIVO
+
+• Windows 10 ou 11 x64   Windows-x64-Setup.exe para instalar ou
+  Windows-x64.exe para abrir sem instalar. Feche as versões antigas
+  e use o Synko Universal. Não precisa abrir outra janela para iPhone.
+• Mac com macOS 13+      macOS-Universal.zip para Intel e Apple Silicon.
+• Linux                  Linux-amd64.deb para a maioria dos PCs com
+  Debian ou Ubuntu. Use arm64 em equipamentos ARM de 64 bits. Há
+  também versões .tar.gz sem instalador. Veja os requisitos abaixo.
+• Android 10+            Android.apk. Se já usa o Synko 0.3.0 desta
+  distribuição, instale como atualização, sem remover o aplicativo.
+• iPhone com iOS 17.4+   iPhone-sem-assinatura.ipa. O iOS exige uma
+  assinatura e um perfil válidos. Abrir o IPA sozinho não instala
+  o app. No Mac, há um projeto em Synko/ios/Synko.xcodeproj para
+  assinar e executar com Xcode. No Windows, uma opção de terceiros
+  é o Sideloadly. Avalie se confia no programa antes de usá-lo.
+  Se já instalou a 0.4.0, mantenha a mesma equipe e identificador.
+  Consulte ios/README.md no ZIP do projeto para os passos completos.
+
+A instalação, a assinatura do iPhone e o download de componentes
+podem exigir internet. Os arquivos a enviar precisam estar no aparelho.
+
+PRIMEIRO TESTE   /   IPHONE COM ANDROID
+
+1. Abra o Synko nos dois celulares, no mesmo Wi-Fi. Se o Android já
+   estiver vinculado ao computador, toque em “Adicionar aparelho”.
+   A conversa com o computador fica salva. Termine os envios antes.
+2. No Android, toque em “Ver meu IP”. No iPhone, toque em “Conectar
+   por IP” e digite o endereço do Android. Se o iOS solicitar acesso
+   à Rede Local, permita e tente de novo se a conexão não prosseguir.
+3. Confira o nome do aparelho e os oito dígitos. Só confirme “Código
+   igual” nos dois se os códigos coincidirem e o aparelho for conhecido.
+4. Toque no nome do aparelho na conversa e em “Enviar arquivo de teste”.
+   No outro celular, confira o arquivo recebido e responda com uma foto
+   ou outro arquivo pelo botão +. Mantenha o Synko aberto nas duas telas.
+5. Para voltar ao computador, abra a conversa salva nos dois aparelhos.
+   Para outros pares, siga o mesmo processo. Só um lado precisa iniciar.
+
+LIMITES DESTA VERSÃO DE TESTE
+
+O Synko mantém um par conectado por vez. Se a rede cair, reconecte e
+reenvie os itens interrompidos. O Android compatível pode criar uma
+rede Wi-Fi Direct. Os demais sistemas entram pelo Wi-Fi comum quando
+a rede permite. Também funciona em uma rede local já existente.
+
+Nos testes de software, as 25 combinações de origem e destino trocaram
+texto e arquivos. Também houve testes com Windows e Linux virtual e
+entre dois Linux virtuais. Não houve teste em Mac, iPhone ou Android
+físico com esta versão. O IPA está sem assinatura. O Mac tem assinatura
+local, sem notarização, e o Windows não tem assinatura de editor.
+
+A seguir estão a configuração dos computadores e as dicas de conexão.

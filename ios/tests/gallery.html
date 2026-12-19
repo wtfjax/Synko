@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light">
+<meta name="referrer" content="no-referrer">
+<link rel="icon" href="data:,">
+<title>Synko para iPhone • Prévia interativa</title>
+<style>
+@font-face{font-family:Manrope;src:url("@font") format("woff2");font-weight:200 800;font-display:swap}
+*{box-sizing:border-box}
+html,body{margin:0;min-height:100%;color:#18191d;background:#f1f2f4;font:15px Manrope,system-ui,sans-serif;scrollbar-width:none}
+body{background:radial-gradient(ellipse at 27% 22%,#fff 0%,transparent 60%),linear-gradient(132deg,#f0f1f4,#e3e5ea 65%,#fafafa);min-height:100dvh}
+main{width:min(1384px,100%);margin:auto;padding:36px 32px 40px}
+header,header div,.word,.bar,.keys{display:flex;align-items:center}
+header{justify-content:space-between;gap:18px;margin-bottom:36px}
+header div{gap:20px}
+.word{font-size:31px;font-weight:820;letter-spacing:-1.8px;gap:10px}
+.word img{width:44px;height:44px}
+h1{font-size:25px;font-weight:530;letter-spacing:-1.1px;border-left:1px solid #24263229;padding-left:21px;line-height:1.1;margin:0}
+header small{font-weight:590;color:#565b65;font-size:14px}
+header button{display:inline-flex;align-items:center;gap:8px;border:1px solid #ffffffb3;border-radius:25px;padding:11px 16px;background:#ffffff72;color:#191b1f;font:670 13px Manrope,sans-serif;box-shadow:inset 0 -2px 5px #27273509,0 4px 18px #16182109;cursor:pointer}
+header button:hover{background:white}
+header .install{background:#191b1f;color:white;border-color:#191b1f}
+header .install:hover{background:#35373d}
+button:focus-visible,a:focus-visible,summary:focus-visible{outline:3px solid #63748c;outline-offset:3px}
+#guide{border:1px solid white;border-radius:30px;background:#fcfcfd;color:#21232a;width:min(545px,94vw);padding:clamp(22px,4.5vw,34px);margin:auto;box-shadow:0 30px 90px #080b152f;max-height:90dvh;overscroll-behavior:contain}
+#guide::backdrop{background:#10131a54;-webkit-backdrop-filter:blur(9px);backdrop-filter:blur(9px)}
+#guide form{float:right}
+#guide button{display:grid;place-items:center;width:36px;height:36px;border:none;border-radius:50%;background:#e9eaec;color:#1a1d22;cursor:pointer}
+#guide h2{letter-spacing:-1.1px;font-size:25px;margin:3px 0 8px;max-width:90%}
+#guide>span{font-size:12px;font-weight:760;color:#555c68;letter-spacing:.025em}
+#guide p,#guide li{font-size:14px;line-height:1.6;color:#4a4e56}
+#guide p{margin:10px 0 21px}
+#guide strong,#guide a{color:#1c1e22;font-weight:740}
+#guide a{text-underline-offset:3px}
+#guide details{border-top:1px solid #16171b1a}
+#guide summary{cursor:pointer;padding:16px 0;font-size:16px;letter-spacing:-.4px;font-weight:760}
+#guide ol{padding:0 0 0 21px;margin:0 0 18px}
+#guide li+li{margin-top:10px}
+#guide aside{font-size:12px;color:#555c68;line-height:1.6;background:#eeeff2;padding:14px 17px;border-radius:17px}
+body:has(dialog[open]){overflow:hidden}
+section{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(14px,2.55vw,38px)}
+article{position:relative;aspect-ratio:414/868;max-width:414px;width:100%;margin:auto}
+.rim{width:414px;height:868px;background:linear-gradient(135deg,#727680 0%,#e1e5e8 7%,#a9adb9 21%,#d9dbdd 47%,#878b96 68%,#d7dbdf 90%,#979da7);border-radius:65px;box-shadow:inset 0 0 1px 1.5px #68696e,0 2px 4px #14172222,0 22px 44px -14px #1c1f293d,0 52px 55px -46px #17182580;padding:4px;transform-origin:0 0;position:absolute;top:0;left:0}
+.frame{width:100%;height:100%;background:#08090a;border-radius:61px;padding:8px}
+.display{width:100%;height:100%;overflow:hidden;background:#f8f9fb;border-radius:53px;color:#101215}
+.display[data-theme=night]{background:#000;color:white}
+.bar{height:53px;position:relative;justify-content:space-between;padding:3px 31px 0 44px;font:650 16px system-ui,sans-serif;letter-spacing:-.4px}
+.island{width:119px;height:35px;position:absolute;left:50%;top:11px;transform:translateX(-50%);border-radius:99px;background:#000;box-shadow:0 0 0 1px #ffffff10}
+.island:after{content:"";width:10px;height:10px;border-radius:100%;background:radial-gradient(#08101e 5%,#182234 30%,#08090c 64%);box-shadow:0 0 0 1px #1a1d23;position:absolute;right:12px;top:12px}
+iframe{display:block;width:390px;height:762px;border:0;color-scheme:light}
+.keys{height:29px;justify-content:center;padding-top:3px}
+.keys:before{content:"";width:137px;height:5px;border-radius:20px;background:currentColor}
+nav{display:none}
+@media(max-width:970px){
+  main{padding:22px 14px 36px;max-width:475px}
+  header{margin:0 auto 16px;flex-wrap:wrap;gap:10px;max-width:414px}
+  header div{gap:12px}.word{font-size:24px;gap:6px}.word img{width:37px;height:37px}h1{font-size:20px;padding-left:12px}
+  header small{font-size:12px}header>div:last-child{display:contents}header button{padding:9px 12px;font-size:12px}
+  header small{width:100%;order:3;text-align:center}section{display:block}
+  section article:not(.active){display:none}
+  nav{display:flex;gap:6px;margin:0 auto 18px;max-width:414px;padding:4px;border-radius:25px;background:#0a13240c}
+  nav button{border:0;background:none;font:620 13px Manrope,sans-serif;color:#36393e;border-radius:22px;padding:10px 0;flex:1;cursor:pointer}
+  nav button[aria-pressed=true]{background:white;box-shadow:0 3px 10px #1112}
+}
+@media(max-width:445px){
+  header{gap:7px}header div{gap:9px}
+  #reset{padding:10px}#reset span{display:none}
+  header .install{margin-left:auto}
+}
+@media(max-width:365px){
+  header .install svg{display:none}
+  .word{font-size:21px}.word img{width:30px;height:30px}h1{font-size:17px;padding-left:8px}
+}
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div><span class="word"><img src="@icon" alt="">Synko</span><h1>iPhone</h1></div>
+    <div><small>Prévia interativa · Dados de exemplo</small>
+      <button class="install" aria-haspopup="dialog" aria-controls="guide"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><rect x="6" y="2" width="12" height="20" rx="3"/><path d="M11 18h2"/></svg>Instalação</button>
+      <button id="reset" aria-label="Reiniciar"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><path d="M3 11a9 9 0 1 1 2 7M3 4v7h7"/></svg><span>Reiniciar</span></button>
+    </div>
+  </header>
+  <nav aria-label="Telas"></nav>
+  <section aria-label="Prévia do Synko"></section>
+</main>
+<dialog id="guide" aria-labelledby="install-title">
+  <form method="dialog"><button aria-label="Fechar" autofocus><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round"><path d="m6 6 12 12M6 18 18 6"/></svg></button></form>
+  <span>Synko 0.4.0 · iOS 17.4 ou posterior</span>
+  <h2 id="install-title">Como testar no iPhone</h2>
+  <p>Esta prévia usa exemplos. Para transferir arquivos, instale o app. O pacote <strong>.ipa</strong> é experimental e precisa de assinatura.</p>
+  <details open>
+    <summary>Instalar pelo Windows</summary>
+    <ol>
+      <li>O <a href="https://sideloadly.io/" target="_blank" rel="noopener noreferrer">Sideloadly</a> é uma opção de terceiros. Consulte os requisitos de iTunes e iCloud no site do programa antes de usá-lo.</li>
+      <li>Conecte o iPhone desbloqueado por USB ao seu PC. No programa, selecione o aparelho e o arquivo <strong>Synko-0.4.0-iPhone-sem-assinatura.ipa</strong>. Use a sua Conta Apple para assinar e instalar se confiar no programa.</li>
+      <li>Se o iOS pedir, ative o <a href="https://developer.apple.com/documentation/xcode/enabling-developer-mode-on-a-device" target="_blank" rel="noopener noreferrer">Modo de Desenvolvedor</a> em Ajustes › Privacidade e Segurança. Siga as instruções do iPhone.</li>
+    </ol>
+  </details>
+  <details>
+    <summary>Instalar pelo Mac com Xcode</summary>
+    <ol>
+      <li>Extraia o ZIP completo e abra <strong>Synko › ios › Synko.xcodeproj</strong>.</li>
+      <li>Em <strong>Signing &amp; Capabilities</strong>, escolha sua equipe. Se necessário, personalize o identificador do app.</li>
+      <li>Selecione seu iPhone e pressione <strong>⌘R</strong>. Consulte o <a href="https://developer.apple.com/documentation/xcode/running-your-app-on-simulated-or-physical-devices" target="_blank" rel="noopener noreferrer">guia da Apple</a>.</li>
+    </ol>
+  </details>
+  <details>
+    <summary>Conectar ao PC sem perder o Android</summary>
+    <ol>
+      <li>Após a instalação, retire o cabo. Conecte os dois ao mesmo Wi-Fi. No iPhone, abra o Synko, permita a Rede Local se solicitado e confira o endereço em <strong>Este iPhone</strong>.</li>
+      <li>No PC, abra <strong>Synko-0.4.0-Windows-iPhone.exe</strong>. A janela “Synko · iPhone” mantém o vínculo do Android separado. Clique em <strong>Conectar por IP</strong> e digite o endereço.</li>
+      <li>Confira os oito dígitos e toque em <strong>Código igual</strong> nos dois se coincidirem. Mantenha o app aberto durante os envios.</li>
+    </ol>
+  </details>
+  <aside>Com uma <a href="https://developer.apple.com/help/account/basics/about-your-developer-account/" target="_blank" rel="noopener noreferrer">conta pessoal gratuita</a>, a assinatura de teste precisa de renovação após sete dias. A instalação pode exigir internet. A troca de arquivos usa a rede local.</aside>
+</dialog>
+<template>
+  <article>
+    <div class="rim"><div class="frame"><div class="display">
+      <div class="bar" aria-hidden="true">
+        <span>9:41</span><span class="island"></span>
+        <svg width="75" height="16" viewBox="0 0 75 16" fill="currentColor">
+          <rect x="0" y="10" width="3.6" height="4" rx="1"/><rect x="5" y="7.3" width="3.6" height="6.7" rx="1"/><rect x="10" y="4.7" width="3.6" height="9.3" rx="1"/><rect x="15" y="2" width="3.6" height="12" rx="1"/>
+          <path d="M24 5q9-8 18 0l-2.1 2.2q-6.9-6.2-13.8 0zm3.5 3.5q5.5-5.1 11 0l-2.1 2.2q-3.4-3-6.8 0zm3.3 3.4q2.2-2.1 4.4 0L33 14.4Z"/>
+          <rect x="47.5" y="2" width="24" height="12" rx="3.6" fill="none" stroke="currentColor" opacity=".5"/>
+          <rect x="49" y="3.5" width="21" height="9" rx="2.3"/><path d="M73 5.6q3 2.4 0 4.8z" opacity=".55"/>
+        </svg>
+      </div>
+      <iframe allow="camera 'none'; microphone 'none'; geolocation 'none'"></iframe>
+      <div class="keys" aria-hidden="true"></div>
+    </div></div></div>
+  </article>
+</template>
+<script>
+const ui=/*PAGE*/,fixtures=/*MOCK*/;
+const options=[['Conexão','start',false],['Conversa','chat',false],['Arquivos','files',true]];
+const panels=[],tabs=[],previews=[];
+function choose(index){
+  panels.forEach((node,i)=>{node.classList.toggle('active',i===index);tabs[i].setAttribute('aria-pressed',String(i===index))});
+  fit();
+}
+function fit(){
+  panels.forEach(p=>{if(p.offsetWidth)p.firstElementChild.style.transform='scale('+(p.getBoundingClientRect().width/414)+')'});
+}
+options.forEach(([label,page,night],i)=>{
+  let node=document.querySelector('template').content.firstElementChild.cloneNode(true);
+  const screen=node.querySelector('.display'),frame=node.querySelector('iframe');
+  const start=()=>{screen.dataset.theme=night?'night':'light';frame.srcdoc=ui.replace('<script>const ASSETS',()=>'<script>('+fixtures.toString()+')('+JSON.stringify({page,night})+');<\/script><script>const ASSETS')};
+  previews.push(start);
+  frame.title='Synko • '+label;
+  frame.onload=()=>{
+    const root=frame.contentDocument?.documentElement;
+    if(!root)return;
+    const theme=()=>{screen.dataset.theme=root.dataset.theme};
+    new MutationObserver(theme).observe(root,{attributes:true,attributeFilter:['data-theme']});theme();
+  };
+  const button=document.createElement('button');
+  button.textContent=label;button.onclick=()=>choose(i);
+  document.querySelector('nav').append(button);tabs.push(button);
+  document.querySelector('section').append(node);panels.push(node);start();
+});
+document.getElementById('reset').onclick=()=>previews.forEach(load=>load());
+const guide=document.getElementById('guide');
+document.querySelector('.install').onclick=()=>guide.showModal();
+guide.addEventListener('click',e=>{
+  if(e.target!==guide)return;
+  const box=guide.getBoundingClientRect();
+  if(e.clientX<box.left||e.clientX>box.right||e.clientY<box.top||e.clientY>box.bottom)guide.close();
+});
+window.addEventListener('resize',fit);choose(0);
+</script>
+</body></html>

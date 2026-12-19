@@ -30,6 +30,11 @@ public final class LinkService extends Service {
     final Object book=new Object();
     volatile boolean stopped,visible,accepting=true;
     volatile Session active;
+    volatile Socket dialing;
+    volatile boolean searching;
+    volatile String linkError="",pendingSlot;
+    volatile long retryAt;
+    AddressBook peers;
     volatile Screen screen;
     volatile Identity identity;
     volatile SSLServerSocket listener;
@@ -53,6 +58,7 @@ public final class LinkService extends Service {
     @Override public void onCreate(){
         super.onCreate();
         prefs=getSharedPreferences("synko-live-v1",MODE_PRIVATE);
+        peers=new AddressBook(prefs);
         NotificationManager nm=getSystemService(NotificationManager.class);
         nm.createNotificationChannel(new NotificationChannel(CHANNEL,"Conexão local",NotificationManager.IMPORTANCE_LOW));
         startForeground(802,notification(),ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE);
@@ -65,7 +71,7 @@ public final class LinkService extends Service {
                 LocalFiles.cleanPending(this);
                 identity=new Identity();
                 if(!identity.pin.equals(prefs.getString("identity",""))){
-                    prefs.edit().remove("token").remove("peer").putString("identity",identity.pin).commit();
+                    prefs.edit().remove("token").remove("peer").remove("remotePin").remove("lastIP").putString("identity",identity.pin).commit();
                 }
                 if(stopped)return;
                 SSLServerSocket l=(SSLServerSocket)identity.context.getServerSocketFactory().createServerSocket();
@@ -81,9 +87,10 @@ public final class LinkService extends Service {
                     }
                     Session next=new Session(this,s);
                     synchronized(this){
-                        if(stopped||active!=null||!accepting){s.close();continue;}
-                        active=next;
+                        if(stopped||active!=null||dialing!=null||peers.client()||!accepting||(!trusted()&&!visible)){s.close();continue;}
+                        linkError="";active=next;
                     }
+                    state();
                     background.execute(next);
                 }
             }catch(Exception e){
@@ -96,7 +103,7 @@ public final class LinkService extends Service {
         PendingIntent open=PendingIntent.getActivity(this,0,new Intent(this,MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
         PendingIntent end=PendingIntent.getService(this,3,new Intent(this,LinkService.class).setAction("synko.STOP"),PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
         Session current=active;
-        String info=!accepting?"Conexão pausada":current!=null&&current.connected?"Conectado a "+current.peer:current!=null&&current.waiting?"Confirme a conexão no Synko":"Aguardando o computador na rede local";
+        String info=!accepting?"Conexão pausada":current!=null&&current.connected?"Conectado a "+current.peer:current!=null&&current.waiting?"Confirme a conexão no Synko":"Aguardando outro aparelho na rede local";
         return new Notification.Builder(this,CHANNEL).setSmallIcon(R.drawable.status).setContentTitle("Synko")
             .setContentText(info).setOnlyAlertOnce(true).setVisibility(Notification.VISIBILITY_PRIVATE)
             .setContentIntent(open).setOngoing(true).addAction(R.drawable.status,"Desconectar",end).build();
@@ -130,6 +137,8 @@ public final class LinkService extends Service {
                 sb.append(addr);
             }
             if(!addresses.equals(sb.toString())){addresses=sb.toString();state();}
+            if(c==null&&accepting&&visible&&peers.client()&&dialing==null&&!addresses.isEmpty()&&System.currentTimeMillis()>retryAt)
+                connect(peers.ip(),true);
             if(!groupIp.isEmpty()&&!addresses.contains(groupIp))main.post(()->direct.checkGroup());
             synchronized(this){
                 boolean need=visible&&accepting&&(c==null);
@@ -148,7 +157,7 @@ public final class LinkService extends Service {
             ds.setReuseAddress(false);ds.setBroadcast(true);ds.bind(new InetSocketAddress("0.0.0.0",DISCOVERY));udp=ds;
             while(!stopped){
                 DatagramPacket p=new DatagramPacket(buf,buf.length);ds.receive(p);
-                if(!accepting||active!=null||(!visible&&!trusted()))continue;
+                if(!accepting||active!=null||dialing!=null||peers.client()||(!visible&&!trusted()))continue;
                 String req=new String(p.getData(),0,p.getLength(),StandardCharsets.US_ASCII);
                 if(!req.matches("SYNKO\\?1:[0-9a-f]{32}"))continue;
                 long now=System.currentTimeMillis()/1000;
@@ -162,19 +171,80 @@ public final class LinkService extends Service {
     }
     boolean trusted(){return prefs.contains("token")&&prefs.contains("peer");}
     String token(){return prefs.getString("token","");}
-    void remember(String peer,String token)throws Exception{
-        require(prefs.edit().putString("peer",peer).putString("token",token).commit());
+    synchronized void remember(Session owner,String peer,String token,String pin)throws Exception{
+        require(owner==active&&!owner.closing&&accepting&&!stopped);
+        require(prefs.edit().putString("peer",peer).putString("token",token)
+            .putString("remotePin",pin).putString("lastIP",owner.host).commit());
+    }
+    synchronized void connect(String ip,boolean retry){
+        if(stopped||!visible||identity==null||active!=null||dialing!=null||pendingSlot!=null)return;
+        if(retry&&(!accepting||!peers.client()||!peers.ip().equals(ip)))return;
+        if(trusted()&&!peers.client()){toast("Esse vínculo aguarda a conexão do outro aparelho.");return;}
+        retryAt=System.currentTimeMillis()+10000;
+        Socket raw=new Socket();
+        String expected=prefs.getString("remotePin","");
+        accepting=true;linkError="";dialing=raw;state();
+        background.execute(()->{
+            String problem="Confira o IP. Os dois aparelhos precisam estar na mesma rede.";
+            try{
+                InetAddress remote=ipv4(ip),src=route(remote,null);require(src!=null);
+                problem="Sem resposta. Confira o IP e deixe o Synko aberto no outro aparelho.";
+                raw.bind(new InetSocketAddress(src,0));
+                raw.connect(new InetSocketAddress(remote,PORT),6000);
+                require(local(remote,raw.getLocalAddress()));
+                SSLSocket socket=(SSLSocket)clientFactory(expected).createSocket(raw,"synko.local",PORT,true);
+                Session next=new Session(this,socket,true);
+                synchronized(this){
+                    require(dialing==raw&&active==null&&visible&&accepting&&!stopped);
+                    dialing=null;active=next;state();
+                }
+                next.run();
+            }catch(Exception ex){
+                try{raw.close();}catch(Exception ignored){}
+                synchronized(this){
+                    if(dialing!=raw)return;
+                    dialing=null;linkError=problem;state();
+                }
+            }
+        });
+    }
+    private void endDial(){
+        Socket raw=dialing;dialing=null;
+        if(raw!=null)try{raw.close();}catch(Exception ignored){}
+    }
+    synchronized void switchPeer(String slot,String wanted){
+        if(!visible||!peers.slot.equals(slot)||pendingSlot!=null||(!wanted.isEmpty()&&!validId(wanted)))return;
+        synchronized(book){
+            for(JSONObject row:messages.values())if(busy(row.optString("s"))){
+                toast("Termine ou cancele os envios antes de trocar de aparelho.");return;
+            }
+        }
+        endDial();
+        if(active!=null){pendingSlot=wanted;accepting=false;active.shutdown();return;}
+        loadPeer(wanted);
+    }
+    private void loadPeer(String wanted){
+        synchronized(book){
+            save();
+            try{peers.select(wanted);}catch(Exception err){toast("Confira o espaço livre e a lista de aparelhos.");}
+            locations.clear();messages.clear();restore();
+        }
+        linkError="";pendingSlot=null;accepting=true;inviteAfter=retryAt=0;
+        sync();
+        if(peers.client())connect(peers.ip(),true);
     }
     void event(JSONObject e){Screen s=screen;if(s!=null&&!stopped)s.event(e.toString());}
     void toast(String text){event(obj("k","toast","text",text));}
     JSONObject snapshot(){
         Session c=active;
         boolean online=c!=null&&c.connected;
-        String status=!error.isEmpty()?"error":!accepting?"off":online?"online":c!=null&&c.waiting?"pair":listener==null?"starting":"idle";
-        return obj("k","state","state",status,"known",trusted(),"self",name,
+        String status=!error.isEmpty()?"error":!accepting?"off":online?"online":c!=null&&c.waiting?"pair":c!=null||dialing!=null?"connecting":listener==null?"starting":"idle";
+        return obj("k","state","state",status,"known",trusted(),"self",name,"platform","Android",
             "peer",c!=null&&(online||c.waiting)?c.peer:prefs.getString("peer",""),
-            "ip",online?c.host:"","addr",addresses,"code",c!=null&&c.waiting?c.code:"",
-            "mode",online&&c.localIp.equals(groupIp)?"Wi-Fi Direct":"Wi-Fi local","error",error,
+            "client",c!=null?c.client:dialing!=null||peers.client(),"sid",online?c.sid:"",
+            "contact",peers.slot,"contacts",peers.others(),
+            "ip",c!=null?c.host:peers.ip(),"addr",addresses,"code",c!=null&&c.waiting?c.code:"",
+            "mode",online&&(c.localIp.equals(groupIp)||c.remoteDirect)?"Wi-Fi Direct":"Wi-Fi local","error",error.isEmpty()?linkError:error,
             "direct",groupName,"groupIp",groupIp,"building",buildingGroup,"customPass",password.custom());
     }
     void state(){
@@ -189,23 +259,28 @@ public final class LinkService extends Service {
     void quitSession(Session session){
         synchronized(this){
             if(active!=session)return;
+            failPending();
             active=null;
+            if(pendingSlot!=null){loadPeer(pendingSlot);return;}
             if(!session.everConnected)inviteAfter=System.currentTimeMillis()+1400;
+            if(session.client){
+                retryAt=System.currentTimeMillis()+8000;
+                if(accepting&&!session.everConnected)linkError="Não conectou. Confira o vínculo e o código nos dois aparelhos.";
+            }
         }
         lastVisible=System.currentTimeMillis();
-        failPending();state();
+        state();
     }
-    void disconnect(){
-        accepting=false;
+    synchronized void disconnect(){
+        accepting=false;linkError="";pendingSlot=null;endDial();
         Session s=active;if(s!=null)s.shutdown();
         main.post(()->direct.stop());
         state();
     }
-    void forget(){
+    synchronized void forget(){
         disconnect();
-        prefs.edit().remove("token").remove("peer").apply();
-        clearHistory();
-        state();
+        synchronized(book){peers.clearCurrent();locations.clear();messages.clear();}
+        sync();
     }
     void clearHistory(){
         synchronized(book){
@@ -295,8 +370,9 @@ public final class LinkService extends Service {
         });
     }
     private static final int MEDIA_LIMIT=2*1024*1024;
-    private boolean mediaHeader(byte[] bytes,boolean voice){
+    private boolean mediaHeader(byte[] bytes,boolean voice,boolean m4a){
         if(bytes.length<32||bytes.length>MEDIA_LIMIT)return false;
+        if(voice&&m4a)return bytes[4]=='f'&&bytes[5]=='t'&&bytes[6]=='y'&&bytes[7]=='p';
         if(voice)return bytes[0]==0x1a&&(bytes[1]&255)==0x45&&(bytes[2]&255)==0xdf&&(bytes[3]&255)==0xa3;
         return (bytes[0]&255)==0xff&&(bytes[1]&255)==0xd8&&(bytes[2]&255)==0xff;
     }
@@ -312,8 +388,9 @@ public final class LinkService extends Service {
                 int duration=cmd.getInt("seconds");
                 require(!voice||duration>=1&&duration<=120);
                 byte[] data=Base64.decode(cmd.getString("data"),Base64.NO_WRAP);
-                require(mediaHeader(data,voice));
-                String name=voice?"Synko-Voz-"+duration+"s-"+random(4)+".webm":"Synko-Foto-"+random(4)+".jpg";
+                boolean m4a=voice&&"m4a".equals(cmd.optString("format"));
+                require(mediaHeader(data,voice,m4a));
+                String name=voice?"Synko-Voz-"+duration+"s-"+random(4)+(m4a?".m4a":".webm"):"Synko-Foto-"+random(4)+".jpg";
                 require(!stopped&&peer==active&&peer.connected);
                 try(LocalFiles.Sink file=new LocalFiles.Sink(this,name,data.length)){
                     file.write(data,data.length);require(peer==active&&peer.connected);file.publish();
@@ -327,21 +404,22 @@ public final class LinkService extends Service {
     }
     private void voice(String id){
         prepare.execute(()->{
-            String data="";
+            String data="";boolean m4a=false;
             try{
                 Uri uri;int size;
                 synchronized(book){
                     JSONObject m=messages.get(id);uri=locations.get(id);
                     require(m!=null&&LocalFiles.localUri(uri)&&"file".equals(m.optString("kind"))&&"done".equals(m.optString("s")));
-                    require(m.getString("name").matches("Synko-Voz-[1-9][0-9]{0,2}s-[a-f0-9]{8}\\.webm"));
+                    require(m.getString("name").matches("Synko-Voz-[1-9][0-9]{0,2}s-[a-f0-9]{8}\\.(webm|m4a)"));
+                    m4a=m.getString("name").endsWith(".m4a");
                     long length=m.getLong("size");require(length>=32&&length<=MEDIA_LIMIT);size=(int)length;
                 }
                 try(DataInputStream input=new DataInputStream(getContentResolver().openInputStream(uri))){
-                    byte[] bytes=new byte[size];input.readFully(bytes);require(input.read()==-1&&mediaHeader(bytes,true));
+                    byte[] bytes=new byte[size];input.readFully(bytes);require(input.read()==-1&&mediaHeader(bytes,true,m4a));
                     data=Base64.encodeToString(bytes,Base64.NO_WRAP);
                 }
             }catch(Exception ignored){}
-            event(obj("k","voice","id",id,"data",data));
+            event(obj("k","voice","id",id,"data",data,"format",m4a?"m4a":"webm"));
         });
     }
     void image(String id,boolean large){
@@ -357,9 +435,25 @@ public final class LinkService extends Service {
     void command(JSONObject cmd){
         String k=cmd.optString("k");
         Session s=active;
+        if(k.matches("text|sample|capture|pause|resume|cancel")&&(s==null||!s.connected||!s.sid.equals(cmd.optString("sid")))){
+            if(k.equals("capture"))event(obj("k","captured","ok",false));
+            toast("A conexão mudou. Confira o aparelho antes de enviar.");return;
+        }
         switch(k){
             case "sync":sync();break;
-            case "wake":accepting=true;inviteAfter=0;state();break;
+            case "wake":accepting=true;linkError="";inviteAfter=retryAt=0;state();if(peers.client())connect(peers.ip(),true);break;
+            case "switch":switchPeer(cmd.optString("key"),cmd.optString("id"));break;
+            case "connect":connect(cmd.optString("ip"),false);break;
+            case "scan":
+                if(!visible||searching)return;
+                searching=true;
+                final String slot=peers.slot;
+                background.execute(()->{
+                    JSONArray found=Nearby.find();
+                    searching=false;
+                    if(slot.equals(peers.slot))event(obj("k","nearby","items",found));
+                });
+                break;
             case "disconnect":disconnect();break;
             case "forget":forget();break;
             case "erase":clearHistory();break;
@@ -380,7 +474,7 @@ public final class LinkService extends Service {
             case "voice":voice(cmd.optString("id"));break;
             case "image":image(cmd.optString("id"),cmd.optBoolean("large"));break;
             default:
-                if(s==null||!s.connected){toast("Conecte o computador primeiro.");return;}
+                if(s==null||!s.connected){toast("Conecte o outro aparelho primeiro.");return;}
                 if("text".equals(k))s.text(cmd.optString("text"));
                 if("sample".equals(k))s.enqueue(LocalFiles.sample());
                 if("pause".equals(k)||"resume".equals(k)||"cancel".equals(k))s.control(cmd.optString("id"),k,true);
@@ -388,6 +482,7 @@ public final class LinkService extends Service {
     }
     @Override public void onDestroy(){
         stopped=true;screen=null;accepting=false;
+        synchronized(this){endDial();}
         if(active!=null)active.shutdown();
         if(direct!=null)direct.close();
         if(listener!=null)try{listener.close();}catch(Exception ignored){}

@@ -1,0 +1,62 @@
+/* The native view avoids the sensor housing and follows the keyboard.
+   env() also supports the optional full-bleed preview, including rotation. */
+html[data-platform=ios]{
+  -webkit-text-size-adjust:100%;
+  --key-height:0px;
+  --navHeight:calc(112px + env(safe-area-inset-bottom,0px));
+}
+[data-platform=ios] body{
+  height:calc(100% - var(--key-height));
+  padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) 0 env(safe-area-inset-left,0px);
+}
+[data-platform=ios] :is(input,textarea,#message,.searchBox input){font-size:16px}
+[data-platform=ios] :is(input,textarea,.kind-text>span,.hash code,.localAddr){-webkit-user-select:text;user-select:text}
+[data-platform=ios] button{touch-action:manipulation;-webkit-touch-callout:none}
+[data-platform=ios] .heroCopy>span:not(.heroCta){max-width:100%;text-overflow:ellipsis;white-space:nowrap;overflow:hidden}
+[data-platform=ios] .iosHero{min-height:clamp(144px,40vw,174px)}
+[data-platform=ios] .iosHero .heroCopy{gap:6px;max-width:69%;align-items:flex-start}
+[data-platform=ios] .iosHero strong{font-variant-numeric:tabular-nums;font-size:clamp(18px,5.52vw,24px);white-space:normal;overflow-wrap:anywhere;letter-spacing:-.045em}
+[data-platform=ios] .iosHero .ipTitle{display:inline-flex;gap:7px;align-items:center;font-size:13px;font-weight:660}
+[data-platform=ios] .iosHero .heroCta{margin-top:8px}
+[data-platform=ios] .iosHero .connectArt{max-width:43%;right:-1%}
+[data-platform=ios] .iosRoutes{margin-top:0;padding:3px 9px}
+[data-platform=ios] .deviceRow+.iosRoutes{margin-top:16px}
+[data-platform=ios] .iosRoutes .actionRow{min-height:70px;gap:13px;padding-inline:11px}
+[data-platform=ios] .iosRoutes .actionRow>svg:first-child{
+  box-sizing:content-box;padding:10px;border-radius:50%;background:var(--disc);box-shadow:var(--disc-shadow);
+}
+[data-platform=ios] .localNote{display:flex;gap:7px;align-items:center;justify-content:center;font-size:12px;font-weight:570;color:var(--sub);margin:21px 0 10px}
+[data-platform=ios] .modal{max-height:calc(100dvh - var(--key-height) - 28px - env(safe-area-inset-top) - env(safe-area-inset-bottom));bottom:var(--key-height)}
+[data-platform=ios] .bottomSheet{margin-bottom:max(env(safe-area-inset-bottom),12px)}
+[data-platform=ios] .guide li+li{margin-top:10px}
+[data-platform=ios] #toast{bottom:calc(98px + var(--key-height) + env(safe-area-inset-bottom))}
+[data-platform=ios] .nativeMeter{animation:meterPulse .72s ease-in-out infinite alternate;animation-delay:calc(var(--n)*-123ms)}
+@keyframes meterPulse{0%{transform:scaleY(1)}55%{transform:scaleY(3.4)}100%{transform:scaleY(5)}}
+[data-platform=ios].typing .quickScroll,[data-platform=ios].typing .handle{display:none}
+[data-platform=ios].typing .composeWrap{padding-bottom:8px}
+[data-platform=ios].typing .modal-manual{padding:16px}
+[data-platform=ios].typing .modal-manual .hint{display:none}
+@media(max-height:385px){
+  [data-platform=ios] .composerTools .addBtn{display:inline-flex}
+  [data-platform=ios] .iosHero{min-height:112px}
+  [data-platform=ios] .iosHero .connectArt{width:136px}
+}
+@media(max-height:245px){
+  [data-platform=ios].typing :is(.chatTop,.moreShelf){display:none}
+  [data-platform=ios].typing .composeWrap{padding-bottom:4px}
+  [data-platform=ios].typing .modal-manual .modalHead{display:none}
+  [data-platform=ios].typing .modal-manual .ipField{margin-block:0}
+}
+@media(max-height:620px){
+  [data-platform=ios] .iosHero{min-height:124px;padding-block:12px}
+  [data-platform=ios] .iosRoutes .actionRow{min-height:62px;padding-block:10px}
+  [data-platform=ios] .iosHero+.sectionHead{margin-block:12px 6px}
+}
+@media(max-width:365px){
+  [data-platform=ios] .iosRoutes .actionRow{gap:9px;padding-inline:6px}
+  [data-platform=ios] .iosRoutes .actionRow>svg:first-child{padding:8px}
+  [data-platform=ios] .iosRoutes .actionRow small{font-size:11px}
+}
+@media(prefers-reduced-transparency:reduce){
+  [data-platform=ios] :is(.glass,.modal,.hero,.iosRoutes,.deviceRow,.localCard){background:var(--paper);backdrop-filter:none}
+}

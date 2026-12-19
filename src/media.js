@@ -1,7 +1,7 @@
 /* Mídia local. Nenhuma captura inicia ao abrir a tela ou ao receber mensagens. */
 const MAX_BYTES=2*1024*1024, MAX_SECONDS=120;
 const WEBM='audio/webm;codecs=opus';
-const voiceName=/^Synko-Voz-([1-9]\d{0,2})s-[0-9a-f]{8}\.webm$/;
+const voiceName=iphone||pcProfile||universal?/^Synko-Voz-([1-9]\d{0,2})s-[0-9a-f]{8}\.(?:webm|m4a)$/:/^Synko-Voz-([1-9]\d{0,2})s-[0-9a-f]{8}\.webm$/;
 let recording=null,videoSession=null,player=null,delivery=null,lensFront=false;
 const isVoice=m=>m.kind==='file'&&voiceName.test(m.name)&&Number(voiceName.exec(m.name)[1])<=MAX_SECONDS&&m.size>=32&&m.size<=MAX_BYTES;
 const durationLabel=s=>Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0');
@@ -51,7 +51,7 @@ function audioData(data){
     if(!data.data||data.data.length>2800000)throw Error();
     const raw=atob(data.data),bytes=new Uint8Array(raw.length);
     for(let i=0;i<raw.length;i++)bytes[i]=raw.charCodeAt(i);
-    playBlob(new Blob([bytes],{type:WEBM}));
+    playBlob(new Blob([bytes],{type:(iphone||pcProfile||universal)&&data.format==='m4a'?'audio/mp4':WEBM}));
   }catch{stopPlayback();toast('Esse áudio não está mais disponível aqui.');}
 }
 function showPlayback(p,paused){
@@ -97,6 +97,7 @@ function voiceUI(r,phase){
 }
 function halt(r){
   clearTimeout(r.timeout);clearInterval(r.meter);
+  if(iphone&&r.native){post('rec-cancel',{id:r.native});r.native='';}
   if(r.rec?.state==='recording')try{r.rec.stop();}catch{}
   tracksOff(r.stream);r.stream=null;
   if(r.ctx){r.ctx.close().catch(()=>{});r.ctx=null;}
@@ -120,11 +121,17 @@ async function beginVoice(){
   const r=recording={parts:[],bytes:0,seconds:0};
   $('#message')?.blur();voiceUI(r,'waiting');
   try{
-    if(!navigator.mediaDevices?.getUserMedia||!window.MediaRecorder||!MediaRecorder.isTypeSupported(WEBM))throw Error();
+    // A local WKWebView can expose MediaRecorder but deny file-origin capture.
+    // Request microphone permission only once through the native app.
+    if(iphone)return useNativeVoice(r);
+    const mime=window.MediaRecorder?.isTypeSupported(WEBM)?WEBM:universal&&window.MediaRecorder?.isTypeSupported('audio/mp4')?'audio/mp4':'';
+    if(!navigator.mediaDevices?.getUserMedia||!mime){
+      throw Error();
+    }
     const stream=await navigator.mediaDevices.getUserMedia({audio:{channelCount:1,echoCancellation:true,noiseSuppression:true},video:false});
     if(r!==recording||!online()||document.hidden||dialog.open){tracksOff(stream);if(r===recording)discardVoice();return;}
     r.stream=stream;
-    const rec=r.rec=new MediaRecorder(stream,{mimeType:WEBM,audioBitsPerSecond:64000});
+    const rec=r.rec=new MediaRecorder(stream,{mimeType:mime,audioBitsPerSecond:64000});
     rec.ondataavailable=e=>{
       if(recording!==r||!e.data?.size)return;
       r.bytes+=e.data.size;
@@ -138,7 +145,7 @@ async function beginVoice(){
       halt(r);
       if(elapsed<320||!r.bytes){discardVoice();toast('A gravação ficou muito curta.');return;}
       r.seconds=Math.min(MAX_SECONDS,Math.max(1,Math.round(elapsed/1000)));
-      r.blob=new Blob(r.parts,{type:WEBM});r.parts=[];voiceUI(r,'ready');
+      r.blob=new Blob(r.parts,{type:mime});r.parts=[];voiceUI(r,'ready');
     };
     stream.getAudioTracks()[0].onended=()=>{if(recording===r&&!r.finishing)finishVoice();};
     r.started=performance.now();rec.start(300);voiceUI(r,'live');
@@ -162,10 +169,15 @@ async function beginVoice(){
       levels.shift();levels.push(Math.min(34,4+peak*.8));
       graph.forEach((bar,i)=>bar.style.height=levels[i]+'px');
     },85);
-  }catch(error){mediaError(r,error);}
+  }catch(error){
+    mediaError(r,error);
+  }
 }
 function finishVoice(){
   const r=recording;
+  if(iphone&&r?.native&&!r.finishing){
+    r.finishing=true;clearInterval(r.meter);voiceUI(r,'stopping');post('rec-stop',{id:r.native});return;
+  }
   if(!r||r.finishing||r.blob||!r.rec||r.rec.state!=='recording')return;
   r.finishing=true;voiceUI(r,'stopping');halt(r);
 }
@@ -177,6 +189,7 @@ function releaseCamera(){
 }
 async function camera(front=false){
   if(!online()||recording||delivery)return;
+  if(iphone){if(dialog.open)close();stopPlayback();releaseCamera();post('camera');return;}
   stopPlayback();releaseCamera();lensFront=front;
   const c=videoSession={};
   modal('camera','Tirar foto',`<div class="cameraStage"><video muted playsinline autoplay ${front?'class="selfie"':''}></video></div>
@@ -222,7 +235,8 @@ function deliverMedia(){
   const reader=new FileReader();
   reader.onload=()=>{
     if(delivery!==clip||!online()||(clip!==recording&&clip!==videoSession)){if(delivery===clip)delivery=null;return;}
-    post('capture',{type:clip===recording?'voice':'photo',seconds:clip.seconds||0,data:reader.result.split(',')[1]});
+    post('capture',{type:clip===recording?'voice':'photo',seconds:clip.seconds||0,data:reader.result.split(',')[1],
+      ...((iphone||universal)?{format:clip===recording?(clip.blob.type==='audio/mp4'?'m4a':'webm'):'jpg'}:{})});
   };
   reader.onerror=()=>finishDelivery({ok:false});reader.readAsDataURL(clip.blob);
 }

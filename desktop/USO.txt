@@ -1,0 +1,74 @@
+Synko 0.5.0
+Mensagens e arquivos na rede local
+
+COMO CONECTAR
+
+1. Abra o Synko nos dois aparelhos e conecte os dois à mesma rede.
+   Pode ser Wi-Fi ou cabo de rede. A internet pode ficar desligada.
+   Para usar sem roteador, conecte os aparelhos a um ponto de acesso
+   que permita a comunicação entre eles. No Android, também é possível
+   criar uma rede em “Usar Wi-Fi Direct” e entrar nela pelo outro aparelho.
+
+2. Se já houver uma conversa com outro dispositivo, escolha
+   “Adicionar aparelho” para guardar o vínculo atual. Para retomar
+   uma conversa conhecida, selecione-a nos dois aparelhos.
+
+3. Só em um dos aparelhos, toque em “Conectar por IP”. Digite o
+   endereço que o outro Synko exibe em “Ver meu IP”. No Windows,
+   Linux, Mac e Android, “Buscar na rede” também pode localizar
+   aparelhos disponíveis. Para o iPhone, use o IP.
+
+4. Compare os oito dígitos nas duas telas. Se coincidirem e você
+   reconhecer o outro aparelho, toque em “Código igual” nas duas.
+   Se não coincidirem, recuse a conexão.
+
+5. Na conversa, envie texto ou toque em + para anexar arquivos.
+   A mesma conexão funciona nos dois sentidos. As pastas chegam em ZIP.
+   Antes de fechar o Synko, espere a transferência terminar. No iPhone,
+   mantenha o aplicativo aberto e a tela desbloqueada.
+
+VÍNCULOS E ARQUIVOS
+
+O Synko mantém uma conexão ativa por vez e guarda as últimas 150
+mensagens e transferências de cada conversa. Quando você abre uma
+conversa salva, o aparelho que iniciou o primeiro contato tenta
+reconectar. Se o IP mudou, use “Conectar por IP” nesse aparelho.
+
+Enquanto o vínculo estiver ativo, o outro aparelho pode enviar arquivos
+que são salvos automaticamente. Vincule somente aparelhos de confiança.
+Os arquivos recebidos ficam em Downloads/Synko nos computadores e no
+Android. No iPhone, veja Arquivos > No Meu iPhone > Synko.
+No computador, clique no item para localizar a cópia no gerenciador
+de arquivos. A conversa guarda cópias temporárias dos envios.
+
+INSTALAÇÃO NOS COMPUTADORES
+
+Mac • macOS 13 ou posterior, Intel ou Apple Silicon.
+Extraia o ZIP e arraste Synko.app para Aplicativos. Abra o app e
+permita o acesso à rede local e à pasta Downloads quando solicitado.
+Esta compilação usa assinatura local ad hoc, sem certificado Developer ID
+nem notarização da Apple. O macOS pode impedir a abertura. Não desative
+as proteções do sistema. O código-fonte permite recompilar no Mac.
+
+Linux • Debian 12 ou posterior, Ubuntu 24.04 ou posterior e compatíveis.
+Use amd64 para PCs Intel e AMD de 64 bits. Use arm64 para ARM de 64 bits.
+Abra o .deb no instalador de aplicativos da distribuição. Se preferir o
+.tar.gz, extraia-o e execute synko na pasta Synko. É preciso ter sessão
+gráfica, GTK 3, WebKitGTK 4.1, glibc e xdg-utils. Ao instalar, o sistema
+pode precisar de internet para obter componentes ausentes.
+
+Windows • Windows 10 ou 11 x64, .NET Framework 4.8 e Microsoft WebView2.
+Feche o Synko antigo antes de usar o novo “Synko Universal”. A primeira
+abertura tenta copiar os vínculos e históricos antigos deste usuário.
+Os dados originais continuam nas pastas das versões anteriores. Os arquivos
+do perfil antigo de iPhone continuam em Downloads/Synko-iPhone. O instalador
+e o aplicativo ainda não têm assinatura de editor para o Windows.
+
+SE A CONEXÃO NÃO APARECER
+
+Confira se a rede permite comunicação entre os aparelhos. Redes de
+visitantes podem bloquear esse tráfego. A busca automática é opcional.
+Se o sistema pedir permissão de rede, permita o acesso do Synko apenas
+na rede local de confiança. Use o endereço IPv4 da rede compartilhada.
+O Synko usa TCP 47682 para a conversa e UDP 47683 para a busca.
+Não é necessário abrir portas do roteador para a internet.

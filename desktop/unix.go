@@ -1,0 +1,148 @@
+//go:build linux || darwin
+
+package main
+
+import (
+	"crypto/rand"
+	_ "embed"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"sync"
+	"syscall"
+)
+
+//go:embed Synko.html
+var page string
+
+func init() { runtime.LockOSThread() }
+
+func locations() (string, string, error) {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return "", "", err
+	}
+	base, err := os.UserConfigDir()
+	if err != nil {
+		return "", "", err
+	}
+	downloads := filepath.Join(home, "Downloads")
+	if runtime.GOOS == "linux" {
+		if raw, err := os.ReadFile(filepath.Join(base, "user-dirs.dirs")); err == nil {
+			for _, line := range strings.Split(string(raw), "\n") {
+				if dir, ok := strings.CutPrefix(strings.TrimSpace(line), "XDG_DOWNLOAD_DIR="); ok {
+					dir = strings.Replace(strings.Trim(dir, "\""), "$HOME", home, 1)
+					if filepath.IsAbs(dir) && filepath.Clean(dir) != home {
+						downloads = dir
+					}
+				}
+			}
+		}
+		base = os.Getenv("XDG_DATA_HOME")
+		if !filepath.IsAbs(base) {
+			base = filepath.Join(home, ".local", "share")
+		}
+	}
+	return filepath.Join(base, "Synko"), filepath.Join(downloads, "Synko"), nil
+}
+func localKey(root string) ([]byte, error) {
+	name := filepath.Join(root, "device.key")
+	st, err := os.Lstat(name)
+	if errors.Is(err, os.ErrNotExist) {
+		for _, n := range []string{"Identity.dat", "Library.dat"} {
+			if _, err := os.Stat(filepath.Join(root, n)); !errors.Is(err, os.ErrNotExist) {
+				return nil, errors.New("chave local indisponível")
+			}
+		}
+		data := make([]byte, 32)
+		rand.Read(data)
+		f, err := os.OpenFile(name, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+		if err != nil {
+			return nil, err
+		}
+		if _, err = f.Write(data); err == nil {
+			err = f.Sync()
+		}
+		if end := f.Close(); err == nil {
+			err = end
+		}
+		return data, err
+	}
+	if err != nil || !st.Mode().IsRegular() || st.Size() != 32 || st.Mode()&0077 != 0 {
+		return nil, errors.New("permissões da chave inválidas")
+	}
+	return os.ReadFile(name)
+}
+
+type queue struct {
+	mu      sync.Mutex
+	pending []string
+	resync  bool
+}
+
+func (q *queue) push(raw string) {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	if len(q.pending) > 256 {
+		q.pending = nil
+		q.resync = true
+	}
+	q.pending = append(q.pending, raw)
+}
+
+// A single native UI timer drains events on the application thread. No
+// JavaScript or widget method is invoked from a Go network goroutine.
+func (q *queue) drain(a *app, run func(string)) {
+	q.mu.Lock()
+	more := q.resync
+	q.resync = false
+	list := q.pending
+	q.pending = nil
+	q.mu.Unlock()
+	if more {
+		a.engine.Post("{\"k\":\"sync\"}")
+		return
+	}
+	for _, raw := range list {
+		// Pass a quoted string rather than interpolating message content.
+		arg, _ := json.Marshal(raw)
+		run("window.synkoReceive && window.synkoReceive(JSON.parse(" + string(arg) + "))")
+	}
+}
+func runNative() error {
+	root, docs, err := locations()
+	if err != nil {
+		return err
+	}
+	if err = os.MkdirAll(root, 0700); err != nil {
+		return err
+	}
+	st, err := os.Lstat(root)
+	if err != nil || !st.IsDir() || st.Mode()&0022 != 0 {
+		return errors.New("a pasta privada do Synko não é segura")
+	}
+	lock, err := os.OpenFile(filepath.Join(root, "active.lock"), os.O_CREATE|os.O_RDWR, 0600)
+	if err != nil {
+		return err
+	}
+	defer lock.Close()
+	if syscall.Flock(int(lock.Fd()), syscall.LOCK_EX|syscall.LOCK_NB) != nil {
+		return errors.New("o Synko já está aberto")
+	}
+	secret, err := localKey(root)
+	if err != nil {
+		return err
+	}
+	defer clear(secret)
+	q := &queue{}
+	a, err := start(root, docs, secret, q.push, true)
+	if err != nil {
+		return fmt.Errorf("não foi possível abrir as conversas: %w", err)
+	}
+	defer a.close()
+	return window(a, q)
+}

@@ -21,3 +21,17 @@
 *.user
 .DS_Store
 Thumbs.db
+/desktop/Synko.html
+**/__pycache__/
+/ios/Generated/
+/ios/DerivedData/
+/ios/**/__pycache__/
+**/xcuserdata/
+*.mobileprovision
+*.ipa
+*.xcarchive/
+*.xcuserstate
+*.xcresult/
+*.cer
+*.p8
+*.pk8

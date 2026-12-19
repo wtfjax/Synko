@@ -13,15 +13,16 @@ $root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $jdkPath = (Resolve-Path -LiteralPath $Jdk).Path
 $bin = (Resolve-Path -LiteralPath $Tools).Path
 $lib = (Resolve-Path -LiteralPath (Join-Path $Platform 'android.jar')).Path
-$dir = Join-Path $root 'build\android-glass'
+$dir = Join-Path $root 'build\android-05'
 $src = Join-Path $root 'android'
-$out = Join-Path $root 'dist\Synko.apk'
+$release = New-Item -ItemType Directory -Path (Join-Path $root 'dist\universal') -Force
+$out = Join-Path $release.FullName 'Synko-0.5.0-Android.apk'
 $signDir = Join-Path $env:LOCALAPPDATA 'Synko\PreviewBuild'
 foreach($path in @("$dir\assets","$dir\classes","$dir\dex","$dir\gen",$signDir)){
     New-Item -ItemType Directory -Path $path -Force | Out-Null
 }
-Invoke-BuildStep 'node.exe' @("$root\tools\build.mjs")
-Copy-Item -LiteralPath "$root\dist\Synko.html" -Destination "$dir\assets\Synko.html"
+Invoke-BuildStep 'node.exe' @("$root\tools\build.mjs","--universal")
+Copy-Item -LiteralPath "$root\build\universal\Synko.html" -Destination "$dir\assets\Synko.html"
 Invoke-BuildStep "$bin\aapt2.exe" @('compile','--dir',"$src\res",'-o',"$dir\res.zip")
 Invoke-BuildStep "$bin\aapt2.exe" @('link','-o',"$dir\app.apk",'-I',$lib,'--manifest',"$src\AndroidManifest.xml",'--java',"$dir\gen",'-A',"$dir\assets","$dir\res.zip")
 $sourceList = @(Get-ChildItem -LiteralPath $src -Filter "*.java" -File | Select-Object -ExpandProperty FullName)

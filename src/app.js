@@ -2,9 +2,13 @@
 const $=(sel,root=document)=>root.querySelector(sel);
 const $$=(sel,root=document)=>Array.from(root.querySelectorAll(sel));
 const app=$('#app'),home=$('#home'),chat=$('#conversation'),dialog=$('#overlay'),html=document.documentElement;
-const narrow=matchMedia('(max-width: 739px)'),motionPref=matchMedia('(prefers-reduced-motion: reduce)');
-const phone=!!window.SynkoAndroid,desktop=!!window.chrome?.webview;
-const iconPC=phone?'laptop':'smartphone', iconMe=phone?'smartphone':'laptop';
+const iphone=/*IPHONE*/false,android=!!window.SynkoAndroid;
+const universal=/*UNIVERSAL*/false;
+const pcProfile=/*IPHONE_PC*/false;
+const narrow=matchMedia(iphone?'all':'(max-width: 739px)'),motionPref=matchMedia('(prefers-reduced-motion: reduce)');
+const phone=iphone||android,nativeKit=universal&&!phone&&!!window.webkit?.messageHandlers?.synko,desktop=!phone&&(nativeKit||!!window.chrome?.webview);
+let iconPC=phone?'laptop':'smartphone';
+const iconMe=phone?'smartphone':'laptop';
 const esc=x=>String(x??'').replace(/[&<>'"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;'}[c]));
 const norm=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
 const ico=(name,size=21,cls='')=>`<svg width="${size}" height="${size}" aria-hidden="true" class="icon ${cls}"><use href="#i-${name}"></use></svg>`;
@@ -30,19 +34,20 @@ const online=()=>state.state==='online';
 const active=m=>['queued','waiting','running','paused'].includes(m.s);
 const files=()=>items.filter(m=>m.kind==='file');
 const hasThread=()=>state.known||online()||items.length;
-const peerName=()=>state.peer||(phone?'Meu PC':'Celular');
-const ownName=()=>state.self||(phone?'Android':'Meu PC');
+const peerName=()=>state.peer||(universal?'Outro aparelho':iphone?'Outro aparelho':phone?'Meu PC':'Celular');
+const ownName=()=>state.self||(iphone?'iPhone':phone?'Android':'Meu PC');
 let state={state:'starting'}, devices=[], items=[],scan=false,opened=false,tab='home',fileFilter='all',transferFilter='active';
 let sheet='',selectedId='',confirming='',draft='',manual='',timer,first=true,reading=false,searchIndex=0,searchHits=[];
 let prefs={color:'light',accent:'silver',motion:'auto'};
 let navTab='',tabScroll={};
 /*CONTROLS*/
 const previews=new Map(),requested=new Set();
-html.dataset.platform=phone?'android':'windows';
+html.dataset.platform=iphone?'ios':phone?'android':'windows';
 function post(k,data={}) {
-  const payload=JSON.stringify({k,...data});
-  if(phone)window.SynkoAndroid.post(payload);
-  else if(desktop)window.chrome.webview.postMessage(payload);
+  const payload=JSON.stringify({k,...data,...((iphone||universal)&&state.sid?{sid:state.sid}:{})});
+  if(iphone||nativeKit)window.webkit.messageHandlers.synko.postMessage(payload);
+  else if(phone)window.SynkoAndroid.post(payload);
+  else if(desktop&&!nativeKit)window.chrome.webview.postMessage(payload);
   else toast('Abra o Synko instalado para usar a conexão.');
 }
 function toast(text) {
@@ -62,7 +67,7 @@ function theme(){
   $('meta[name=theme-color]').content=prefs.color==='night'?'#000000':'#f8f9fb';
 }
 function modal(name,title,content='',cls=''){
-  if(recording&&!recording.blob&&recording.rec?.state==='recording')finishVoice();
+  if(recording&&!recording.blob&&(recording.rec?.state==='recording'||recording.native))finishVoice();
   if(sheet==='camera'&&name!=='camera')releaseCamera();
   sheet=name;
   dialog.innerHTML=`<div class="modalHead"><h2 id="modal-title" tabindex="-1">${esc(title)}</h2>${name==='pair'?'':tool('close','Fechar','x')}</div>${content}`;
@@ -92,10 +97,10 @@ function resize(){
 }
 function hero(){
   const ready=online(),off=state.state==='off';
-  const title=ready?'Conectado':off?'Desconectado':state.building?'Criando rede…':state.direct?'Wi-Fi Direct':phone?'Conectar ao PC':'Conectar celular';
-  const sub=ready?state.mode:state.direct?'Rede ativa':phone?'Wi-Fi local ou direto':'Na mesma rede Wi-Fi';
-  const cta=ready?'Detalhes':off?'Ativar':phone?'Ver opções':'Procurar';
-  return btn(ready?'device':off?'wake':phone?'connect':'scan',cta,
+  const title=ready?'Conectado':off?'Desconectado':pcProfile?'Conectar iPhone':iphone?(state.state==='connecting'?'Conectando…':'Conectar'):state.building?'Criando rede…':state.direct?'Wi-Fi Direct':phone?'Conectar ao PC':'Conectar celular';
+  const sub=ready?state.mode:pcProfile?'Perfil separado no PC':iphone?(state.known?peerName():'Sem internet ou cabo'):state.direct?'Rede ativa':phone?'Wi-Fi local ou direto':'Na mesma rede Wi-Fi';
+  const cta=ready?'Detalhes':off?'Ativar':pcProfile?'Conectar por IP':phone?'Ver opções':'Procurar';
+  return btn(ready?'device':off?'wake':pcProfile?'manual':phone?'connect':'scan',cta,
     `<span class="orbits"><i></i><i></i><i></i><b></b></span><img alt="" class="connectArt" src="${ASSETS.link}">
       <span class="heroCopy"><strong>${title}</strong><span>${esc(sub)}</span><span class="heroCta">${ico(ready?'link-2':off?'power':phone?'wifi':'radar',17)}${cta}</span></span>`,'hero');
 }
@@ -119,7 +124,10 @@ function nearby(){
   const root=$('#nearList');if(root)root.innerHTML=discovered();
 }
 function homeMain(){
+  if(universal)return universalHome();
+  if(iphone)return iphoneHome();
   const off=state.state==='off',error=state.error;
+  if(pcProfile&&!online())return iphonePcHome();
   const heading=hasThread()?'Conversas':phone?'Receber conexão':'Na rede';
   const addr=state.direct?state.groupIp:state.addr;
   return hero()+`<div class="sectionHead"><h1>${heading}</h1>${online()?tool('search','Buscar mensagens','search'):!phone?tool('scan','Atualizar','refresh-cw'):''}</div>`+deviceRow()+
@@ -140,7 +148,7 @@ function tabs(filter,opts,val) {
 }
 function filesPage(){
   const list=files().filter(m=>m.s==='done'&&(fileFilter==='all'||m.out===(fileFilter==='sent'))).reverse();
-  return `<div class="sectionHead"><h1>Arquivos</h1>${tool('downloads','Abrir downloads','folder-down')}</div>
+  return `<div class="sectionHead"><h1>Arquivos</h1>${tool('downloads',iphone?'Arquivos recebidos':'Abrir downloads','folder-down')}</div>
     ${tabs('ff',[['all','Todos'],['received','Recebidos'],['sent','Enviados']],fileFilter)}
     <div class="flatFiles">${list.map(fileRow).join('')||empty('folder','Sem arquivos aqui','Os arquivos concluídos aparecem nesta lista.')}</div>`;
 }
@@ -238,6 +246,9 @@ function emptyThread(){
     ${online()?action('attach','Enviar arquivo','paperclip','primary'):''}</div>`;
 }
 function welcome(){
+  if(universal)return universalWelcome();
+  if(iphone)return iphoneWelcome();
+  if(pcProfile)return iphonePcWelcome();
   return `<div class="welcome"><div class="startBox"><div class="welcomeArt"><img alt="" src="${ASSETS.link}"></div>
     <h1>${phone?'Conecte seu computador':'Conecte seu celular'}</h1>
     <p>${phone?'Abra o Synko no Windows e escolha este aparelho.':'Deixe o Synko aberto no Android e escolha o celular na lista ao lado.'}</p>
@@ -282,7 +293,7 @@ function patchMessage(m,isNew){
 }
 function requestPhotos(){
   for(const m of items.slice(-50)){
-    if(m.kind==='file'&&m.s==='done'&&fileType(m)[1]==='photos'&&!requested.has(m.id)){
+    if(m.kind==='file'&&m.s==='done'&&!m.expired&&fileType(m)[1]==='photos'&&!requested.has(m.id)){
       requested.add(m.id);post('image',{id:m.id,large:false});
     }
   }
@@ -301,6 +312,8 @@ function pair(){
     ${approved?'':action('approve','Código igual','check','primary')}</div>`);
 }
 function connectionOptions(){
+  if(universal)return universalOptions();
+  if(iphone)return iphoneOptions();
   modal('connect','Conectar ao PC',`<p class="hint">No computador, abra o Synko e selecione <b>${esc(ownName())}</b>. Confira o código nos dois aparelhos.</p>
     <div class="localCard"><div class="eyebrow">${ico('wifi',17)} Endereço do celular</div>
     <strong class="localAddr">${esc(state.groupIp||state.addr||'Aguardando Wi-Fi')}</strong></div>
@@ -309,6 +322,8 @@ function connectionOptions(){
     ${state.state==='off'?row('wake','Ativar conexão','power'):row('disconnect','Desativar conexão','power','','last')}</div>`);
 }
 function directHelp(){
+  if(universal)return universalHelp();
+  if(iphone)return iphoneHelp();
   if(phone)modal('direct','Wi-Fi Direct',`<p class="hint">Crie uma rede temporária no celular. No menu Wi-Fi do Windows, escolha a rede e digite a senha que aparecerá aqui.</p>
     <div class="options">${passwordRow()}</div>
     <p class="hint block">O Android pode pedir acesso a dispositivos próximos. Trocar de rede pode interromper o acesso à internet.</p>
@@ -356,13 +371,16 @@ function afterPassword(data){
 }
 function showNetwork(data){
   if(!data.ssid){close();toast('A rede Wi-Fi Direct ainda não está ativa.');return;}
-  modal('network','Rede Wi-Fi Direct',`<p class="hint">Escolha esta rede no Wi-Fi do computador. Mantenha o Synko aberto.</p>
+  modal('network','Rede Wi-Fi Direct',`<p class="hint">Escolha esta rede no Wi-Fi do outro aparelho. Mantenha o Synko aberto.</p>
     <div class="localCard credentials"><small>Nome da rede</small><strong>${esc(data.ssid)}</strong><small>Senha desta rede</small><strong dir="ltr">${esc(data.pass)}</strong>
     <small>Endereço do celular</small><strong>${esc(data.addr)}</strong></div>
     ${row('password','Alterar senha','key-round','Para a próxima rede')+action('close','Entendi','check','primary full')}
     ${action('direct-off','Encerrar rede','power','secondary full')}`);
 }
 function manualConnect(){
+  if(universal)return universalManual();
+  if(iphone)return iphoneManual();
+  if(pcProfile&&state.state==='connecting'){toast('A conexão já está em andamento.');return;}
   modal('manual','Conectar por IP',`<p class="hint">Use o endereço exibido no Synko do celular.</p>
     <label class="ipField">Endereço do celular<input id="addr" type="text" inputmode="decimal" autocomplete="off" maxlength="15" value="${esc(manual||state.ip||'')}" placeholder="192.168.0.10"></label>
     <p id="ipError" role="status"></p>
@@ -375,13 +393,13 @@ function attachments(){
 function fileInfo(m) {
   if(!m)return;
   selectedId=m.id;
-  const picture=fileType(m)[1]==='photos'&&m.s==='done',generated=m.out&&/^Synko-(Windows|Android)-[a-f0-9]{6}\.txt$/.test(m.name);
+  const picture=!m.expired&&fileType(m)[1]==='photos'&&m.s==='done',generated=m.out&&/^Synko-(Windows|Android|iPhone|Mac|Linux)-[a-f0-9]{6}\.txt$/.test(m.name);
   modal('file','Detalhes do arquivo',`<div class="fileInfo">${picture?`<img class="largePhoto" alt="" ${previews.has(m.id)?'src="'+previews.get(m.id)+'"':'hidden'}>`:thumb(m)}
     <h3>${esc(m.saved||m.name)}</h3><p>${size(m.size)} · ${day(m.at)} às ${formatTime(m.at)}</p>
-    <p>${status(m)}${m.s==='done'&&!m.out?' em Downloads/Synko':''}</p></div>
+    <p>${status(m)}${m.s==='done'&&!m.out?(iphone?' em No Meu iPhone › Synko':pcProfile?' em Downloads/Synko-iPhone':' em Downloads/Synko'):''}</p></div>
     ${m.sha?`<div class="verified">${ico('shield-check',17)} Conteúdo conferido</div><details class="hash"><summary>SHA-256</summary><code>${esc(m.sha)}</code></details>`:''}
     ${m.s!=='done'?'<p class="hint">Para reenviar, escolha o arquivo novamente.</p>':generated?'<p class="hint">Arquivo gerado para testar o envio.</p>':
-    action('view:'+m.id,phone?'Abrir arquivo':'Mostrar na pasta',phone?'square-arrow-up-right':'folder-open','primary full')}`);
+    iphone?iphoneFileActions(m):action('view:'+m.id,phone?'Abrir arquivo':'Mostrar na pasta',phone?'square-arrow-up-right':'folder-open','primary full')}`);
   if(picture)post('image',{id:m.id,large:true});
 }
 function settings(){
@@ -390,9 +408,9 @@ function settings(){
     <div class="themes">${[['light','Claro','sun'],['night','Preto','moon']].map(([k,t,i])=>btn('color:'+k,t,ico(i)+t+(prefs.color===k?ico('circle-check',18):''),prefs.color===k?'active':'',`aria-pressed="${prefs.color===k}"`)).join('')}</div>
     <div class="settingRow"><span>Cor de destaque</span><div class="dots">${[['silver','Prata'],['graphite','Grafite'],['pearl','Pérola']].map(([k,t])=>btn('accent:'+k,t,prefs.accent===k?ico('check',16):'',k,`aria-pressed="${prefs.accent===k}"`)).join('')}</div></div>
     ${btn('motion','Reduzir animações',`<span>Reduzir animações</span><i class="toggle ${prefs.motion==='off'||motionPref.matches?'on':''}"></i>`,'settingRow','role="switch" aria-checked="'+(prefs.motion==='off'||motionPref.matches)+'"'+(motionPref.matches?' disabled':''))}
-    ${phone?`<h3 class="settingTitle">Wi-Fi Direct</h3><div class="options">${passwordRow()}${state.direct?row('details','Ver rede ativa','wifi'):row('direct-help','Usar Wi-Fi Direct','radio')}</div>`:''}
-    <div class="options">${state.known?row('device','Dispositivo vinculado','monitor-smartphone',peerName()):''}
-    ${row('downloads','Abrir downloads','folder-down')+row('about','Sobre o Synko','info')}</div>`);
+    ${iphone?iphoneSettings():android?`<h3 class="settingTitle">Wi-Fi Direct</h3><div class="options">${passwordRow()}${state.direct?row('details','Ver rede ativa','wifi'):row('direct-help','Usar Wi-Fi Direct','radio')}</div>`:''}
+    <div class="options">${state.known&&(!iphone||!online())?row('device','Dispositivo vinculado','monitor-smartphone',peerName()):''}
+    ${row('downloads',iphone?'Arquivos recebidos':'Abrir downloads','folder-down')+row('about','Sobre o Synko','info')}</div>`);
 }
 function device(){
   modal('device','Dispositivo',`<div class="deviceProfile">${avatar(iconPC,online(),'huge')}<h3>${esc(peerName())}</h3>
@@ -400,7 +418,7 @@ function device(){
     ${online()?`<p class="verified">${ico('lock-keyhole',16)} Conexão local protegida</p>`:''}
     <div class="options">
       ${online()?row('sample','Enviar arquivo de teste','file-text','Cria e envia um pequeno texto'):row('wake','Reconectar','link-2')}
-      ${row('downloads','Abrir downloads','folder-down')}
+      ${row('downloads',iphone?'Arquivos recebidos':'Abrir downloads','folder-down')}
       ${state.direct?row('details','Ver rede direta','radio'):''}
       ${items.length?row('erase?','Limpar conversa','trash-2','Mantém os arquivos recebidos'):''}
       ${online()?row('disconnect','Desconectar','unlink','','last'):''}
@@ -412,7 +430,7 @@ function confirmAction(kind) {
     'erase':['Limpar conversa','As mensagens serão removidas apenas deste aparelho. Os arquivos e os envios ativos serão mantidos.','Limpar'],
     'forget':['Esquecer dispositivo','A conversa e o vínculo serão removidos deste aparelho. Para conectar novamente, esqueça o vínculo no outro aparelho também. Os arquivos recebidos serão mantidos.','Esquecer'],
     'disconnect':['Desconectar','As transferências em andamento serão interrompidas. Você poderá reconectar depois.','Desconectar'],
-    'direct-off':['Encerrar rede','O PC perderá a conexão com a rede direta.','Encerrar']
+    'direct-off':['Encerrar rede','O outro aparelho perderá a conexão com a rede direta.','Encerrar']
   }[kind];
   modal('confirm',data[0],`<p class="hint">${esc(data[1])}</p><div class="actions">${action('close','Voltar')+action('confirm:'+kind,data[2],null,'danger')}</div>`);
 }
@@ -446,6 +464,7 @@ window.synkoBack=back;
 function act(command) {
   const [a,value]=command.split(':');
   if(attachOpen&&a!=='more'&&a!=='chips')collapseAttachments();
+  if(universal&&universalAct(a,value))return;
   switch(a){
     case 'tab':if(tab===value){$('#homeBody').scrollTop=0;break;}tab=value;opened=false;if(tab==='transfers')transferFilter=files().some(active)?'active':'done';renderHome();page();break;
     case 'ff':fileFilter=value;renderHome();break;
@@ -456,13 +475,13 @@ function act(command) {
     case 'device':device();break;
     case 'manual':manualConnect();break;
     case 'ipgo':{
-      const addr=$('#addr').value.trim();
+      const addr=$('#addr').value.trim().replace(/,/g,'.');
       if(!/^(\d{1,3}\.){3}\d{1,3}$/.test(addr)||addr.split('.').some(n=>+n>255)){$('#ipError').textContent='Digite o endereço com quatro números separados por pontos.';break;}
-      manual=addr;close();post('connect',{ip:addr});break;
+      manual=addr.split('.').map(n=>String(Number(n))).join('.');close();post('connect',{ip:manual});break;
     }
     case 'join':post('connect',{ip:value});break;
     case 'scan':post('scan');break;
-    case 'wake':close();post('wake');if(phone&&!online())connectionOptions();break;
+    case 'wake':close();post('wake');if(!universal&&phone&&!online()&&(!iphone||!state.client))connectionOptions();break;
     case 'approve':confirming=state.code;post('approve',{code:confirming});pair();break;
     case 'reject':confirming='';post('reject',{code:state.code});close();break;
     case 'direct-help':directHelp();break;
@@ -478,7 +497,11 @@ function act(command) {
     case 'direct-off':confirmAction(a);break;
     case 'erase?':case 'forget?':confirmAction(a.slice(0,-1));break;
     case 'confirm':close();if(value==='forget'){opened=false;draft='';manual='';}post(value);break;
-    case 'wifi':case 'downloads':case 'direct':case 'sample':close();post(a);break;
+    case 'wifi':case 'downloads':case 'direct':case 'sample':
+      close();if(iphone&&a==='downloads')iphoneDownloads();else post(a);break;
+    case 'local-settings':case 'browse':case 'share':if(iphone){close();post(a,{id:value});}break;
+    case 'help-pc':if(iphone)iphonePC();break;
+    case 'iphone-help':if(pcProfile)iphonePcHelp(value);break;
     case 'send':send();break;
     case 'attach':attachments();break;
     case 'more':openAttachments();break;
@@ -502,7 +525,7 @@ function act(command) {
       const setting=a==='motion'?(prefs.motion==='off'?'auto':'off'):value;
       prefs[a]=setting;theme();post('pref',{key:a,value:setting});settings();break;
     }
-    case 'about':modal('about','Sobre o Synko',`<p class="hint">Synko 0.3 · Android e Windows</p><p class="hint block">Mensagens e arquivos passam pela rede local. Cada aparelho guarda os últimos 150 itens da conversa. Um vínculo por vez.</p>
+    case 'about':modal('about','Sobre o Synko',`<p class="hint">${universal?'Synko 0.5 · '+esc(state.platform||ownName()):iphone?'Synko 0.4 · iPhone':pcProfile?'Synko 0.4 · Windows para iPhone':'Synko 0.3 · Android e Windows'}</p><p class="hint block">Mensagens e arquivos passam pela rede local. Cada aparelho guarda os últimos 150 itens da conversa. Uma conexão ativa por vez.</p>
       <p class="hint block">O limite é de 32 GB por envio e 40 itens por seleção. As pastas são convertidas em ZIP antes de enviar.</p>${row('licenses','Licenças','file-text')}`);break;
     case 'licenses':modal('licenses','Licenças','<p class="legal">'+esc(ASSETS.licenses)+'</p>');break;
     case 'emoji':modal('emojis','Escolher emoji','<div class="emojiGrid">'+Array.from('😀😄😂😊🥰😍😎🥳😅🤔🤩😉🙌👍👋🤝👏👌❤️💜💙🔥🚀📸💻📂📎✅🎵⭐'.replaceAll('\uFE0F','')).map(x=>btn('insert:'+x,x,x)).join('')+'</div>','bottomSheet');break;
@@ -524,7 +547,9 @@ function receive(data){
     case 'suspend':suspendMedia();break;
     case 'state':{
       const old=state,was=online();state=data;
-      const changed=first||old.state!==data.state||old.known!==data.known||old.peer!==data.peer;
+      if(universal)universalState(old);
+      else if(iphone)iconPC=state.client||state.peer==='iPhone'?'smartphone':'laptop';
+      const changed=first||old.state!==data.state||old.known!==data.known||old.peer!==data.peer||old.contact!==data.contact||old.sid!==data.sid;
       if(state.state==='pair'){
         if(sheet!=='pair'||old.code!==data.code)pair();
       }else if(sheet==='pair'){close();confirming='';}
@@ -533,7 +558,8 @@ function receive(data){
       }
       if(was&&!online()&&['device','attach','emojis','camera'].includes(sheet))close();
       if(!hasThread())opened=false;
-      if(sheet==='connect'&&phone&&!online())connectionOptions();
+      if(sheet==='connect'&&(phone||universal)&&!online())connectionOptions();
+      if(iphone&&sheet==='help-pc'&&!online())iphonePC();
       if(sheet==='direct'&&phone&&old.building!==data.building)directHelp();
       if(sheet==='network'&&!state.direct)close();
       renderHome();if(changed)renderChat();else page();first=false;break;
@@ -544,6 +570,8 @@ function receive(data){
       renderHome();if(!$('.threadIn'))renderChat();else refreshThread();
       requestPhotos();break;
     }
+    case 'nearby':
+      if(universal){clearTimeout(scanTimeout);scan=false;devices=Array.isArray(data.items)?data.items.filter(p=>typeof p.name==='string'&&/^[0-9.]{7,15}$/.test(p.ip)):[];renderHome();}break;
     case 'devices':devices=data.devices;scan=data.scanning;nearby();break;
     case 'item':{
       const m=data.item;if(!valid(m))break;
@@ -563,6 +591,8 @@ function receive(data){
       break;
     }
     case 'toast':toast(data.text);break;
+    case 'nativeVoice':if(iphone)iphoneVoice(data);break;
+    case 'nativePhoto':if(iphone)iphonePhoto(data);break;
     case 'group':showNetwork(data);break;
     case 'image':{
       if(!items.some(m=>m.id===data.id)||!/^[a-z0-9+/=]+$/i.test(data.data))break;
@@ -574,7 +604,7 @@ function receive(data){
   }
 }
 window.synkoReceive=receive;
-if(desktop)window.chrome.webview.addEventListener('message',e=>receive(JSON.parse(e.data)));
+if(desktop&&!nativeKit)window.chrome.webview.addEventListener('message',e=>receive(JSON.parse(e.data)));
 document.addEventListener('click',event=>{
   const b=event.target.closest('button[data-action]');if(b&&!b.disabled)act(b.dataset.action);
 });
@@ -609,7 +639,9 @@ $('.wisps').innerHTML=Array.from({length:24},(_,i)=>{
   const p=i/24;
   return `<path opacity="${.61*(1-p)+.05}" d="M-90 ${830+135*p} C262 ${316+164*p} 484 ${975-95*p} 811 ${514+149*p} C990 ${262+140*p} 1106 ${375+83*p} 1200 ${95+325*p}"/>`;
 }).join('');
+if(iphone)prepareIPhone();
+if(pcProfile||universal)narrow.addEventListener('change',renderHome);
 theme();renderHome();renderChat();post('sync');
-if(!phone&&!desktop)$('#app').innerHTML='<div class="welcome"><div class="startBox"><h1>Synko</h1><p>Abra o Synko.exe no Windows ou o aplicativo Synko no Android para conectar seus aparelhos.</p></div></div>';
+if(!phone&&!desktop)$('#app').innerHTML='<div class="welcome"><div class="startBox"><h1>Synko</h1><p>Abra o aplicativo Synko para conectar seus aparelhos.</p></div></div>';
 document.fonts?.ready.then(()=>{resize();scrollEnd();});
 requestAnimationFrame(()=>requestAnimationFrame(()=>{$('#opening').classList.add('ready');setTimeout(()=>$('#opening')?.remove(),200);}));

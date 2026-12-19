@@ -14,6 +14,8 @@ import java.net.*;
 import java.nio.charset.StandardCharsets;
 import java.security.*;
 import java.security.cert.X509Certificate;
+import java.security.cert.CertificateException;
+import java.security.interfaces.RSAPublicKey;
 import java.util.*;
 
 final class Wire {
@@ -108,12 +110,34 @@ final class Wire {
     final SSLSocket socket;
     final DataInputStream in;
     final DataOutputStream out;
-    Wire(SSLSocket s)throws Exception{
+    // Peers use an app identity, never a public CA. First use additionally
+    // requires both users to approve the same transcript on their screens.
+    static SSLSocketFactory clientFactory(final String expected)throws Exception{
+        SSLContext ctx=SSLContext.getInstance("TLSv1.2");
+        ctx.init(null,new TrustManager[]{new X509TrustManager(){
+            public X509Certificate[] getAcceptedIssuers(){return new X509Certificate[0];}
+            public void checkClientTrusted(X509Certificate[] chain,String type)throws CertificateException{throw new CertificateException();}
+            public void checkServerTrusted(X509Certificate[] chain,String type)throws CertificateException{
+                if(chain==null||chain.length!=1)throw new CertificateException();
+                X509Certificate leaf=chain[0];
+                leaf.checkValidity();
+                if(!(leaf.getPublicKey() instanceof RSAPublicKey)||
+                    ((RSAPublicKey)leaf.getPublicKey()).getModulus().bitLength()<2048||
+                    !new X500Principal("CN=synko.local").equals(leaf.getSubjectX500Principal())||
+                    !leaf.getSubjectX500Principal().equals(leaf.getIssuerX500Principal())||
+                    (!expected.isEmpty()&&!matches(expected,hex(digest().digest(leaf.getEncoded())))))
+                    throw new CertificateException("Identidade do Synko alterada.");
+            }
+        }},RNG);
+        return ctx.getSocketFactory();
+    }
+    Wire(SSLSocket s)throws Exception{this(s,false);}
+    Wire(SSLSocket s,boolean client)throws Exception{
         socket=s;
         s.setSoTimeout(12000);
         s.setTcpNoDelay(true);
         s.setKeepAlive(true);
-        s.setUseClientMode(false);
+        s.setUseClientMode(client);
         s.setEnabledProtocols(new String[]{"TLSv1.2"});
         s.setEnabledCipherSuites(new String[]{"TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256","TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384"});
         s.startHandshake();
@@ -147,17 +171,39 @@ final class Wire {
         }catch(Exception ignored){}
         return out;
     }
-    static boolean local(InetAddress peer,InetAddress our){
-        if(!(peer instanceof Inet4Address)||!(peer.isSiteLocalAddress()||peer.isLinkLocalAddress()))return false;
-        for(InterfaceAddress a:addresses()){
-            if(our!=null&&!our.equals(a.getAddress()))continue;
-            byte[] x=a.getAddress().getAddress(),y=peer.getAddress();
-            int bits=a.getNetworkPrefixLength();
-            if(bits>32)continue;
-            boolean match=true;
-            for(int i=0;i<bits;i++)if(((x[i>>3]^y[i>>3])&(128>>(i&7)))!=0){match=false;break;}
-            if(match)return true;
+    static InetAddress ipv4(String text)throws IOException{
+        String[] parts=text.split("\\.",-1);require(parts.length==4);
+        byte[] bytes=new byte[4];
+        for(int i=0;i<4;i++){
+            require(parts[i].matches("0|[1-9][0-9]{0,2}"));
+            int n=Integer.parseInt(parts[i]);require(n<=255);bytes[i]=(byte)n;
         }
-        return false;
+        return InetAddress.getByAddress(bytes);
+    }
+    static boolean sameNet(InetAddress peer, InetAddress source,int bits){
+        if(!(source instanceof Inet4Address)||!(peer instanceof Inet4Address)||bits<1||bits>30||
+                !(peer.isSiteLocalAddress()||peer.isLinkLocalAddress())||peer.equals(source))return false;
+        byte[] x=source.getAddress(),y=peer.getAddress();
+        boolean any=false,all=true;
+        for(int i=0;i<32;i++){
+            int mask=128>>(i&7);
+            if(i<bits){if(((x[i>>3]^y[i>>3])&mask)!=0)return false;}
+            else if((y[i>>3]&mask)!=0)any=true;
+            else all=false;
+        }
+        return any&&!all;
+    }
+    static InetAddress route(InetAddress peer,InetAddress our){
+        InetAddress candidate=null;int longest=0;
+        for(InterfaceAddress a:addresses()){
+            if(a.getAddress().equals(peer))return null;
+            if(our!=null&&!our.equals(a.getAddress()))continue;
+            int bits=a.getNetworkPrefixLength();
+            if(bits>longest&&sameNet(peer,a.getAddress(),bits)){candidate=a.getAddress();longest=bits;}
+        }
+        return candidate;
+    }
+    static boolean local(InetAddress peer,InetAddress our){
+        return route(peer,our)!=null;
     }
 }

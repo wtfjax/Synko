@@ -1,0 +1,253 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {};
+	objectVersion = 56;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		A4F61B4E5B0D205000000064 /* main.m in Sources */ = {isa = PBXBuildFile; fileRef = A4F61B4E5B0D2050000000C8 /* main.m */; };
+		A4F61B4E5B0D205000000065 /* SynkoController.m in Sources */ = {isa = PBXBuildFile; fileRef = A4F61B4E5B0D2050000000C9 /* SynkoController.m */; };
+		A4F61B4E5B0D205000000066 /* Private.m in Sources */ = {isa = PBXBuildFile; fileRef = A4F61B4E5B0D2050000000CA /* Private.m */; };
+		A4F61B4E5B0D205000000067 /* Attachments.m in Sources */ = {isa = PBXBuildFile; fileRef = A4F61B4E5B0D2050000000CB /* Attachments.m */; };
+		A4F61B4E5B0D205000000068 /* Audio.m in Sources */ = {isa = PBXBuildFile; fileRef = A4F61B4E5B0D2050000000CC /* Audio.m */; };
+		A4F61B4E5B0D205000000069 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = A4F61B4E5B0D2050000000CD /* PrivacyInfo.xcprivacy */; };
+		A4F61B4E5B0D20500000006A /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = A4F61B4E5B0D2050000000CE /* Assets.xcassets */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		A4F61B4E5B0D205000000003 /* Synko.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Synko.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		A4F61B4E5B0D2050000000C8 /* main.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = main.m; sourceTree = "<group>"; };
+		A4F61B4E5B0D2050000000C9 /* SynkoController.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = SynkoController.m; sourceTree = "<group>"; };
+		A4F61B4E5B0D2050000000CA /* Private.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = Private.m; sourceTree = "<group>"; };
+		A4F61B4E5B0D2050000000CB /* Attachments.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = Attachments.m; sourceTree = "<group>"; };
+		A4F61B4E5B0D2050000000CC /* Audio.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = Audio.m; sourceTree = "<group>"; };
+		A4F61B4E5B0D2050000000CD /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
+		A4F61B4E5B0D2050000000CE /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		A4F61B4E5B0D2050000000CF /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		A4F61B4E5B0D2050000000D0 /* Synko.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = Synko.h; sourceTree = "<group>"; };
+		A4F61B4E5B0D2050000000D1 /* Synko.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Synko.xcconfig; sourceTree = "<group>"; };
+		A4F61B4E5B0D2050000000D2 /* build-core.sh */ = {isa = PBXFileReference; lastKnownFileType = text.script.sh; path = build-core.sh; sourceTree = "<group>"; };
+		A4F61B4E5B0D2050000000D3 /* package.sh */ = {isa = PBXFileReference; lastKnownFileType = text.script.sh; path = package.sh; sourceTree = "<group>"; };
+		A4F61B4E5B0D2050000000D4 /* README.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = README.md; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		A4F61B4E5B0D20500000000B /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = ();
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		A4F61B4E5B0D205000000004 = {
+			isa = PBXGroup;
+			children = (
+				A4F61B4E5B0D205000000005 /* App */,
+				A4F61B4E5B0D2050000000D1 /* Synko.xcconfig */,
+				A4F61B4E5B0D2050000000D2 /* build-core.sh */,
+				A4F61B4E5B0D2050000000D3 /* package.sh */,
+				A4F61B4E5B0D2050000000D4 /* README.md */,
+				A4F61B4E5B0D205000000006 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		A4F61B4E5B0D205000000005 /* App */ = {
+			isa = PBXGroup;
+			children = (
+				A4F61B4E5B0D2050000000C8 /* main.m */,
+				A4F61B4E5B0D2050000000C9 /* SynkoController.m */,
+				A4F61B4E5B0D2050000000CA /* Private.m */,
+				A4F61B4E5B0D2050000000CB /* Attachments.m */,
+				A4F61B4E5B0D2050000000CC /* Audio.m */,
+				A4F61B4E5B0D2050000000CD /* PrivacyInfo.xcprivacy */,
+				A4F61B4E5B0D2050000000CE /* Assets.xcassets */,
+				A4F61B4E5B0D2050000000CF /* Info.plist */,
+				A4F61B4E5B0D2050000000D0 /* Synko.h */,
+			);
+			path = App;
+			sourceTree = "<group>";
+		};
+		A4F61B4E5B0D205000000006 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				A4F61B4E5B0D205000000003 /* Synko.app */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		A4F61B4E5B0D205000000002 /* Synko */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A4F61B4E5B0D20500000001F /* Build configuration list for PBXNativeTarget "Synko" */;
+			buildPhases = (
+				A4F61B4E5B0D20500000000D /* Preparar o núcleo e a interface */,
+				A4F61B4E5B0D20500000000A /* Sources */,
+				A4F61B4E5B0D20500000000B /* Frameworks */,
+				A4F61B4E5B0D20500000000C /* Resources */,
+			);
+			buildRules = ();
+			dependencies = ();
+			name = Synko;
+			productName = Synko;
+			productReference = A4F61B4E5B0D205000000003 /* Synko.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		A4F61B4E5B0D205000000001 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastUpgradeCheck = 1600;
+				TargetAttributes = {
+					A4F61B4E5B0D205000000002 = {CreatedOnToolsVersion = 16.0; ProvisioningStyle = Automatic; };
+				};
+			};
+			buildConfigurationList = A4F61B4E5B0D20500000001E /* Build configuration list for PBXProject "Synko" */;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = "pt-BR";
+			hasScannedForEncodings = 0;
+			knownRegions = ("pt-BR", Base,);
+			mainGroup = A4F61B4E5B0D205000000004;
+			productRefGroup = A4F61B4E5B0D205000000006 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				A4F61B4E5B0D205000000002 /* Synko */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		A4F61B4E5B0D20500000000C /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A4F61B4E5B0D205000000069 /* PrivacyInfo.xcprivacy in Resources */,
+				A4F61B4E5B0D20500000006A /* Assets.xcassets in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXShellScriptBuildPhase section */
+		A4F61B4E5B0D20500000000D /* Preparar o núcleo e a interface */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = ();
+			inputPaths = ("$(SRCROOT)/build-core.sh",);
+			name = "Preparar o núcleo e a interface";
+			outputPaths = (
+				"$(DERIVED_FILE_DIR)/Go/libSynko.h",
+				"$(DERIVED_FILE_DIR)/Go/libSynko.a",
+				"$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/Synko.html",
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/bash;
+			shellScript = "/bin/bash \"$SRCROOT/build-core.sh\"\n";
+			showEnvVarsInLog = 0;
+		};
+/* End PBXShellScriptBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		A4F61B4E5B0D20500000000A /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A4F61B4E5B0D205000000064 /* main.m in Sources */,
+				A4F61B4E5B0D205000000065 /* SynkoController.m in Sources */,
+				A4F61B4E5B0D205000000066 /* Private.m in Sources */,
+				A4F61B4E5B0D205000000067 /* Attachments.m in Sources */,
+				A4F61B4E5B0D205000000068 /* Audio.m in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		A4F61B4E5B0D205000000032 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.4;
+				ONLY_ACTIVE_ARCH = YES;
+				SDKROOT = iphoneos;
+			};
+			name = Debug;
+		};
+		A4F61B4E5B0D205000000033 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				GCC_OPTIMIZATION_LEVEL = s;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.4;
+				ONLY_ACTIVE_ARCH = NO;
+				SDKROOT = iphoneos;
+			};
+			name = Release;
+		};
+		A4F61B4E5B0D205000000034 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = A4F61B4E5B0D2050000000D1 /* Synko.xcconfig */;
+			buildSettings = {
+				ENABLE_TESTABILITY = YES;
+				VALIDATE_PRODUCT = NO;
+			};
+			name = Debug;
+		};
+		A4F61B4E5B0D205000000035 /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = A4F61B4E5B0D2050000000D1 /* Synko.xcconfig */;
+			buildSettings = {
+				ENABLE_TESTABILITY = NO;
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		A4F61B4E5B0D20500000001E /* Build configuration list for PBXProject "Synko" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A4F61B4E5B0D205000000032 /* Debug */,
+				A4F61B4E5B0D205000000033 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		A4F61B4E5B0D20500000001F /* Build configuration list for PBXNativeTarget "Synko" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A4F61B4E5B0D205000000034 /* Debug */,
+				A4F61B4E5B0D205000000035 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = A4F61B4E5B0D205000000001 /* Project object */;
+}

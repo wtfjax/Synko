@@ -1,113 +1,120 @@
-<p align="center"><img src="installer/mark.png" width="80" alt=""></p>
-<h1 align="center">Synko</h1>
-<p align="center">Mensagens e arquivos entre Android e Windows, sem cabo nem internet.</p>
-<p align="center"><a href="https://github.com/wtfjax/Synko/releases/tag/v0.3.0">Versão 0.3.0</a> · <a href="#primeiros-passos">Primeiros passos</a> · <a href="#wi-fi-direct-e-senha">Wi-Fi Direct</a> · <a href="#projeto">Código</a></p>
+<p align="center"><img src="installer/mark.png" width="78" alt=""></p>
+<h1 align="center">Synko 0.5.0</h1>
+<p align="center">Mensagens e arquivos entre dois aparelhos na mesma rede, sem internet.</p>
 
-![Synko no Android com a tela de conversas e os temas claro e preto](docs/android.png)
+O Synko conecta **Android, iPhone, Windows, macOS e Linux**. Também dá para ligar dois aparelhos do mesmo sistema. Cada conversa guarda um vínculo próprio. Você pode começar no iPhone, enviar para o Android e receber uma resposta pela mesma conexão, sem passar pelo PC.
 
-## Baixar o Synko
+![Ilustração das janelas do Synko no Mac e no Linux, com dados de exemplo](docs/mac-linux.png)
 
-| Plataforma | Download da versão 0.3.0 | Requisitos |
+[Guia rápido](docs/Guia-0.5.0.txt) · [Instalação nos computadores](desktop/USO.txt) · [Instalação no iPhone](ios/README.md) · [Código e testes](#desenvolvimento)
+
+## Escolha o pacote
+
+Use a versão **0.5.0 nos dois aparelhos** para testar novos pares. Os nomes abaixo omitem o prefixo `Synko-0.5.0-`. Os aplicativos são distribuídos separadamente do ZIP do projeto.
+
+| Sistema | Arquivo | Como abrir |
 | --- | --- | --- |
-| Windows | [Instalador EXE](https://github.com/wtfjax/Synko/releases/download/v0.3.0/Synko-0.3.0-Windows-x64-Setup.exe) | Windows 10 ou 11 x64, .NET Framework 4.8 e WebView2 Runtime |
-| Android | [Aplicativo APK](https://github.com/wtfjax/Synko/releases/download/v0.3.0/Synko-0.3.0-Android.apk) | Android 10 ou posterior |
+| Windows 10 ou 11 x64 | `Windows-x64-Setup.exe` ou `Windows-x64.exe` | Instale para o usuário atual ou abra a versão portátil. Requer [.NET Framework 4.8](https://dotnet.microsoft.com/download/dotnet-framework/net48) e [WebView2](https://developer.microsoft.com/microsoft-edge/webview2/#download-section). |
+| macOS 13 ou superior | `macOS-Universal.zip` | Extraia e arraste o Synko para Aplicativos. O mesmo app inclui Intel e Apple Silicon. |
+| Linux para Intel ou AMD de 64 bits | `Linux-amd64.deb` ou `Linux-amd64.tar.gz` | Abra o DEB no instalador da distribuição ou extraia o arquivo e execute `Synko/synko`. |
+| Linux ARM de 64 bits | `Linux-arm64.deb` ou `Linux-arm64.tar.gz` | Use em Linux arm64, também chamado aarch64. |
+| Android 10 ou superior | `Android.apk` | Instale o APK assinado como atualização do Synko desta distribuição. |
+| iOS 17.4 ou superior | `iPhone-sem-assinatura.ipa` | [Assine e instale](ios/README.md) com um perfil válido ou execute o projeto no Xcode. |
 
-Na página de [versões](https://github.com/wtfjax/Synko/releases), baixe os dois arquivos em **Assets**. Os arquivos “Source code” contêm o projeto para desenvolvimento. Para conferir os downloads, compare os valores de `Get-FileHash` no PowerShell com o [arquivo de verificação SHA-256](https://github.com/wtfjax/Synko/releases/download/v0.3.0/SHA256SUMS.txt).
+O Linux precisa de sessão gráfica, glibc, GTK 3, WebKitGTK 4.1 e xdg-utils. Os DEBs são destinados a Debian 12+, Ubuntu 24.04+ e compatíveis. A versão portátil também precisa dessas bibliotecas. A instalação de componentes, a assinatura e a renovação no iPhone podem exigir internet.
 
-O APK foi assinado com a mesma chave da versão anterior. O instalador do Windows não tem certificado de assinatura digital. Ele instala apenas para o usuário atual e adiciona um atalho no menu Iniciar. Se faltar alguma dependência, a Microsoft oferece o [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/#download-section) e o [.NET Framework 4.8](https://dotnet.microsoft.com/download/dotnet-framework/net48).
+Os EXEs do Windows não têm assinatura de editor. A assinatura local do Mac é ad hoc, sem certificado Developer ID e sem notarização. [O macOS pode impedir a abertura](https://support.apple.com/pt-br/102445). Mantenha as proteções do sistema. O projeto inclui o código para compilar localmente. Compare o SHA-256 de cada arquivo com `SHA256SUMS.txt` para detectar danos no download.
 
-## Primeiros passos
+## Primeira conversa
 
-1. Instale o APK no Android e execute o instalador no Windows. Se já usa o Synko, conclua os envios e feche o app no PC. No Android, instale por cima da versão anterior para manter a conversa.
-2. Abra o Synko nos dois aparelhos na mesma rede Wi-Fi. Sem roteador, escolha **Usar Wi-Fi Direct** no Android, toque em **Criar rede direta** e conecte o Windows à rede indicada pelo celular.
-3. Selecione o celular no PC. No primeiro acesso, confirme o pareamento apenas se o código coincidir nas duas telas. Se o celular não aparecer, use **Conectar por IP** e informe o endereço exibido pelo Synko no Android.
-4. Na conversa, escreva e toque na seta ou use Enter. Shift + Enter quebra a linha no computador. O botão **+** abre os anexos. Ao confirmar uma seleção no gerenciador de arquivos, o envio começa.
-5. Confira **Transferências** para pausar, retomar e cancelar. **Arquivos** reúne os envios e recebimentos concluídos. Os arquivos recebidos ficam na pasta `Downloads\Synko` de cada aparelho.
+1. Abra o Synko nos dois aparelhos, na mesma rede de confiança. O computador também pode estar ligado ao roteador por cabo. Se já houver uma conversa com outro aparelho, termine os envios e escolha **Adicionar aparelho** para guardar o vínculo anterior.
+2. Peça o endereço do aparelho que vai receber a conexão em **Ver meu IP**. Só no outro, use **Conectar por IP** e digite o endereço. Se um deles for iPhone, prefira iniciar por ele e permita **Rede Local**. Em Android, Windows, Linux e Mac, **Buscar na rede** pode encontrar aparelhos disponíveis.
+3. Verifique o nome do aparelho e os oito dígitos nas duas telas. Toque em **Código igual** em ambas somente se reconhecer o aparelho e os números coincidirem. Recuse se houver diferença.
+4. Escreva uma mensagem ou use **+** para enviar arquivos. No teclado, Enter envia e Shift + Enter quebra a linha. Pelo nome do contato, escolha **Enviar arquivo de teste**. Confira **Detalhes do arquivo** e teste uma resposta do outro lado.
+5. Para alternar entre aparelhos, selecione a conversa salva nos dois. O lado que iniciou o primeiro vínculo tenta reconectar. Se o endereço mudou, use **Conectar por IP** desse lado. Só uma conexão fica ativa por vez.
 
-<details>
-<summary>Ver o Synko no Windows nos temas claro e preto</summary>
+**Ao atualizar** feche as janelas antigas do Synko no Windows. Na primeira abertura, o Synko Universal tenta copiar os vínculos e históricos dos perfis Local e iPhone do usuário para `%LOCALAPPDATA%\Synko\Universal`. Os perfis originais permanecem separados e não recebem as novas mensagens. No Android, o APK desta entrega usa o mesmo identificador e certificado da 0.3.0. Preserve a instalação antiga até confirmar a atualização. No iPhone, conserve a equipe e o identificador usados para assinar.
 
-![Conversa e transferência no Windows no tema claro](docs/windows.png)
-![Lista de arquivos e áudio no Windows no tema preto](docs/windows-preto.png)
+## Rede local e Wi-Fi Direct
 
-</details>
+- A troca usa uma sessão TLS pelo TCP 47682. A busca opcional usa UDP 47683. O iPhone usa o IP diretamente. Os aparelhos precisam de IPv4 local e de permissão para se comunicar na mesma sub-rede. Uma rede de visitantes pode isolar os clientes. Não encaminhe portas no roteador.
+- Sem roteador, use um ponto de acesso que permita comunicação entre os aparelhos. Em um Android compatível, entre em **Usar Wi-Fi Direct → Criar rede direta**. Pelo Wi-Fi do outro aparelho, entre na rede indicada se ela aceitar clientes comuns. Volte ao Synko para concluir a conexão. Somente o Android cria o grupo Wi-Fi Direct nesta versão.
+- No Android, vá a **Ajustes → Wi-Fi Direct → Senha da rede**. Escolha de 8 a 63 caracteres ou **Usar senha automática** para gerar dez caracteres. A alteração vale para a próxima rede. A senha da rede é independente do código que confirma o par.
 
-## Wi-Fi Direct e senha
+## Conversas, arquivos e privacidade
 
-- No celular, volte para **Conversas**, abra a engrenagem e vá a **Wi-Fi Direct → Senha da rede**. Também há um atalho no painel de criação da rede.
-- Para definir uma senha, use entre 8 e 63 caracteres. Aceita letras sem acento, números, símbolos e espaços internos. A opção **Usar senha automática** volta a gerar 10 letras maiúsculas e números a cada nova rede.
-- A alteração fica reservada para a próxima rede. Se a atual estiver em uso, termine as transferências antes de encerrar a rede. Crie uma nova rede no Android e selecione-a no Wi-Fi do Windows. Confira o nome e a senha na tela do celular.
-- A senha personalizada é guardada pelo Android com uma chave do Android Keystore. O código mostrado no primeiro pareamento serve para confirmar o outro aparelho e é independente dessa senha.
-- Durante uma conexão pelo Wi-Fi local, desconecte o PC no Synko antes de escolher **Usar Wi-Fi Direct** e criar um grupo. A troca de rede pode interromper o acesso à internet do computador.
+- **Transferências** permite pausar, retomar e cancelar durante a sessão. Se a conexão cair, selecione novamente os itens interrompidos. Mantenha o Synko em primeiro plano no iPhone. Prefira arquivos que já estejam no aparelho para usar sem internet.
+- **Arquivos** reúne os itens concluídos. Os recebidos ficam em `Downloads/Synko` no computador e no Android. No iPhone, veja **Arquivos → Explorar → No Meu iPhone → Synko**. Os recebidos do antigo perfil iPhone do Windows permanecem em `Downloads/Synko-iPhone`.
+- Os arquivos enviados pelo aparelho vinculado são salvos automaticamente. Confirme apenas aparelhos de confiança. Cada transferência concluída confere o conteúdo com SHA-256. Pastas viram ZIP e precisam de espaço para o preparo. O protocolo aceita até 32 GiB por arquivo, sujeito aos limites de cada aparelho e do armazenamento.
+- Cada conversa mantém os 150 itens mais recentes. As cópias dos envios são temporárias. Preserve os originais. **Limpar conversa** mantém os recebidos. **Esquecer dispositivo** remove o vínculo e a conversa local daquele aparelho.
+- Em **Ajustes → Aparência** há temas claro e preto e a opção de reduzir animações. A câmera, a galeria e a gravação de voz dependem da plataforma e das permissões. Se o formato não tiver prévia local, é possível transferi-lo como arquivo.
 
-## Aparência e mídia
+## O que foi verificado
 
-- **Ajustes → Aparência** oferece os temas **Claro** e **Preto**, com destaque em prata, grafite ou pérola. A opção **Reduzir animações** também respeita a preferência do sistema.
-- O traço acima do campo de mensagem recolhe ou mostra os atalhos. No celular, deslize os atalhos na horizontal para acessar os demais formatos.
-- Toque no microfone para iniciar a gravação. Pare no quadrado, escute, descarte ou envie. O limite de cada gravação é de dois minutos. As mensagens de voz usam WebM com Opus e têm controle de reprodução na conversa.
-- A câmera permite conferir a foto e refazer antes do envio. No Android é possível alternar a câmera. Para enviar o arquivo original, use a galeria. A captura pela câmera usa JPEG com lado maior de até 1.920 pixels.
-- Permita câmera e microfone quando decidir usar esses recursos. Se não estiverem disponíveis, escolha um arquivo salvo. Fotos e áudios capturados e confirmados para envio também ficam em Downloads/Synko.
+A matriz de testes cobre 25 combinações ordenadas de origem e destino, inclusive os cinco pares do mesmo sistema. Ela usa o núcleo compartilhado com os perfis de Windows, macOS, Linux e iPhone e o código Java da sessão Android com serviços de teste. Os testes exercitam confirmação do par, texto e arquivos nas duas direções. Há testes adicionais de reconexão, vínculos separados, cancelamento, ZIP e integridade.
 
-## Dados e limites
+Também houve troca de dados do Windows com Linux virtual e entre dois Linux virtuais, execução dos pacotes Linux em amd64 e arm64 e teste da interface GTK/WebKit em ambiente gráfico virtual. No Windows, a integração com o núcleo e a importação dos perfis foram verificadas com dados de teste. O conteúdo do instalador foi comparado com o EXE portátil. O APK teve a assinatura conferida. No Mac e no iPhone foram inspecionados os executáveis e os pacotes.
 
-Um dispositivo vinculado por vez, até 150 itens recentes na conversa e até 40 arquivos por seleção. Cada arquivo pode ter até 32 GiB, respeitando o espaço livre e o sistema de arquivos. As pastas são preparadas em ZIP e precisam de espaço temporário. Capturas feitas dentro do app têm limite de 2 MiB. O envio normal aceita arquivos maiores.
+**Pendente na 0.5.0** • Instalação e uso em Mac, iPhone e Android físicos, compilação com o Xcode, caixas de permissão, sensores e validação do Wi-Fi Direct nos aparelhos. A imagem de Mac e Linux ilustra a interface com dados de exemplo.
 
-Os dois aplicativos usam o protocolo local do Synko, com descoberta por UDP na porta 47683 e sessão TLS por TCP na porta 47682. **Detalhes do arquivo** exibe a verificação SHA-256 após a transferência. A pausa vale para a conexão atual. Se ela cair durante uma transferência, escolha novamente o arquivo interrompido.
+## Desenvolvimento
 
-O histórico e o vínculo ficam no armazenamento privado do aplicativo Android e em `%LOCALAPPDATA%\Synko\Local` no Windows. **Limpar conversa** mantém os arquivos recebidos. **Esquecer dispositivo** também remove o vínculo local.
+`src/` e `assets/` contêm a interface local. `android/` traz o app Java e o protocolo Android. `ios/Core/` contém o núcleo Go compartilhado com os computadores. `ios/App/` e `ios/Synko.xcodeproj` formam o aplicativo para iPhone. `desktop/` integra macOS, Linux e o processo de rede do Windows. `windows/` e `desktop/windows/` contêm a janela e a integração com WebView2. Os scripts de geração ficam em `tools/`, `desktop/` e `ios/`.
 
-## Projeto
+Use Node.js 18 ou posterior, Go 1.25 ou posterior, Python 3.10 ou posterior e Pillow recente. Para os computadores, o módulo `desktop/go.mod` fixa a versão de purego. A primeira compilação pode precisar baixar a dependência. A geração dos pacotes de Mac usa `rcodesign`, disponível no PATH ou na variável `RCODESIGN` do script Unix.
 
-| Pasta | Conteúdo |
-| --- | --- |
-| `src` | Interface compartilhada, estilos, navegação, composição e mídia |
-| `assets` | Marca, ícones, fonte Manrope e licenças |
-| `android` | Aplicativo Java, serviço de conexão, Wi-Fi Direct e arquivos |
-| `windows` | Aplicativo C# com WebView2, conexão e arquivos |
-| `installer` | Instalador para Windows x64 e recursos visuais |
-| `tools` | Montagem da interface e compilação |
-| `tests` | Verificações locais e dados de exemplo para a interface |
-| `docs` | Capturas da interface com uma conversa fictícia |
-| `dist` | Aplicativos gerados pela compilação local |
+### Computadores pelo terminal Unix
 
-### Como compilar no Windows
+Na raiz do projeto, execute o comando do pacote desejado. Cada destino gera as duas arquiteturas em `dist/universal/`.
 
-Use PowerShell na pasta do projeto com Node.js, o compilador do .NET Framework 4.8, o pacote NuGet Microsoft.Web.WebView2 extraído, JDK 17 e Android SDK 35. O aplicativo Windows usa o WebView2 Runtime instalado. O APK requer Android 10 ou posterior. Os recursos visuais já estão no projeto. O exemplo abaixo usa caminhos de desenvolvimento que podem ser ajustados no seu computador.
-
-```powershell
-$wv = 'C:\SDK\Microsoft.Web.WebView2.1.0.4402.50'
-$android = $env:ANDROID_HOME
-$platform = Join-Path $android 'platforms\android-35'
-$tools = Join-Path $android 'build-tools\35.0.0'
-
-node.exe .\tools\build.mjs
-.\tools\windows.ps1 -SDK $wv
-.\tools\android.ps1 -Jdk $env:JAVA_HOME -Platform $platform -Tools $tools
+```sh
+sh desktop/build.sh linux
+sh desktop/build.sh mac
 ```
 
-Feche o executável antes de substituí-lo. Para gerar outra cópia sem fechar o app, passe `-OutputPath '.\dist\Synko-novo.exe'` ao script do Windows. A interface `dist\Synko.html` é incorporada nos dois aplicativos. O envio depende da integração nativa.
+### Windows e Android pelo PowerShell
 
-O script Android reutiliza a chave local de assinatura em `%LOCALAPPDATA%\Synko\PreviewBuild`. A senha da chave é protegida pela conta do Windows. Uma instalação nova do ambiente gera outra chave. Para atualizar uma instalação existente sem perder os dados é preciso usar a chave que assinou o APK anterior. A chave privada fica fora do pacote do projeto.
-
-### Gerar os instaláveis de uma versão
-
-Depois de compilar os dois aplicativos, indique o caminho do compilador do [Inno Setup 7](https://jrsoftware.org/inno-setup/downloads). O exemplo usa o diretório do pacote `Tools.InnoSetup` 7.1.1 extraído.
+Use o SDK WebView2 extraído do pacote NuGet, Inno Setup 7 para o instalador, JDK 17 e Android SDK 35 com Build Tools. Os caminhos abaixo são exemplos. Para o portátil, omita `-Inno`. O script do Android usa uma chave local de desenvolvimento. Uma nova chave não atualiza uma instalação assinada com a chave original. O ZIP não contém chaves privadas.
 
 ```powershell
-$iscc = 'C:\SDK\InnoSetup-7.1.1\tools\ISCC.exe'
-.\tools\release.ps1 -Compiler $iscc -Jdk $env:JAVA_HOME -Tools $tools
+.\tools\universal.ps1 -Targets Windows,Android -WebView 'C:\SDK\Microsoft.Web.WebView2' -Inno 'C:\SDK\InnoSetup-7.1.1\tools\ISCC.exe' -Jdk $env:JAVA_HOME -Tools "$env:ANDROID_HOME\build-tools\35.0.0" -Platform "$env:ANDROID_HOME\platforms\android-35"
+.\tools\universal.ps1 -Targets Mac,Linux -Signer 'C:\SDK\rcodesign.exe'
 ```
 
-O script compara as versões, confere a interface incluída nos dois aplicativos, valida o APK e monta o instalador do Windows. Os três arquivos para publicar ficam em `dist\release`. Ao distribuir uma atualização, mantenha a chave Android original, aumente o `versionCode` e alinhe o `versionName` com a versão do executável do Windows.
+Para a versão 0.5.0, use `tools/universal.ps1` e `installer/Synko-05.iss`. O fluxo `tools/release.ps1` é legado. Consulte o [guia do iPhone](ios/README.md) para o Xcode e a geração do IPA.
 
 ### Testes
 
-```powershell
-.\tests\local.ps1
-.\tests\password.ps1 -Jdk $env:JAVA_HOME -Platform $platform
-node.exe .\tests\preview.mjs
+Os pacotes para Linux e Mac têm um autoteste opcional. Ele cria dois perfis temporários, compara os códigos, troca mensagens, transfere arquivo e ZIP, reconecta e confere os bytes. Funciona sem rede e sem abrir a conversa do usuário. Ele verifica o núcleo, sem acionar a janela ou os seletores do sistema.
+
+No Linux, dentro da pasta do pacote extraído, execute o comando abaixo. Se instalou o DEB, use `synko --autoteste`.
+
+```sh
+./synko --autoteste
 ```
 
-O primeiro script cobre a interface, a manipulação de arquivos e uma sessão com um par de teste no próprio PC. O segundo verifica os limites de senha e a geração automática. O servidor opcional de prévia informa a porta no terminal. Abra `http://127.0.0.1:PORTA/galeria` para comparar os temas, `/?pc&active` para o Windows ou `/?black&voice` para o Android no tema preto. Digite `fim` no terminal para encerrar. A prévia bloqueia câmera e microfone físicos, usa dados de exemplo e fica fora dos aplicativos.
+No Mac, com o aplicativo instalado e autorizado pelo sistema, execute no Terminal.
 
-Os ícones e as imagens do instalador já estão incluídos. Para regenerá-los, `tools/icons.mjs` usa `@resvg/resvg-js` e `png-to-ico`. O script `installer/brand.mjs` usa apenas `@resvg/resvg-js`. As licenças de terceiros estão em `assets/licenses` e em **Sobre o Synko → Licenças**.
+```sh
+/Applications/Synko.app/Contents/MacOS/Synko --autoteste
+```
+
+Os comandos a seguir partem da raiz, após gerar o pacote desktop ou copiar a página para `desktop/Synko.html`. No Windows é possível usar `Copy-Item build/universal/Synko.html desktop/Synko.html`.
+
+```sh
+node tools/build.mjs --universal
+node tools/build.mjs --iphone
+node ios/tests/interface.mjs
+(cd ios/Core && go vet ./link && go test -count=1 ./link)
+(cd desktop && go test -count=1 .)
+```
+
+Para incluir os testes de comunicação com a sessão Java e o cliente anterior do Windows, use a dependência `org.json:json:20250517` e o PowerShell.
+
+```powershell
+.\ios\tests\interop.ps1 -Jdk $env:JAVA_HOME -Platform "$env:ANDROID_HOME\platforms\android-35" -JsonJar 'C:\SDK\json-20250517.jar'
+```
+
+As provas de integração em Linux virtual ficam em `desktop/tests/guest/`. Elas exigem um ambiente de testes separado em `build/universal/qa/`, com QEMU, kernel, BusyBox e bibliotecas por arquitetura. Esses componentes ficam fora do ZIP do projeto. `packages.py` verifica os pacotes, `network.py` conecta duas máquinas virtuais e `network.py --windows` conecta o teste nativo do Windows ao Linux ARM64.
+
+Para montar a distribuição a partir do checkout Git, reúna todos os aplicativos, o IPA e a cópia de `docs/mac-linux.png` chamada `Synko-0.5.0-Mac-Linux.png` em `dist/universal/`. Com os recursos de `ios/Generated/` presentes, rode `python tools/verify-universal.py --assemble`. O verificador cria o ZIP do projeto, o guia e os hashes. Use `python tools/verify-universal.py` para conferir o conjunto. A checagem do APK com `apksigner verify --verbose` é separada.

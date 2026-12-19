@@ -14,10 +14,20 @@ using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
 using Data = System.Collections.Generic.Dictionary<string, object>;
 
-[assembly: AssemblyTitle("Synko")]
 [assembly: AssemblyProduct("Synko")]
+#if SYNKO_UNIVERSAL
+[assembly: AssemblyTitle("Synko · Universal")]
+[assembly: AssemblyVersion("0.5.0.0")]
+[assembly: AssemblyFileVersion("0.5.0.0")]
+#elif SYNKO_IPHONE
+[assembly: AssemblyTitle("Synko · iPhone")]
+[assembly: AssemblyVersion("0.4.0.0")]
+[assembly: AssemblyFileVersion("0.4.0.0")]
+#else
+[assembly: AssemblyTitle("Synko")]
 [assembly: AssemblyVersion("0.3.0.0")]
 [assembly: AssemblyFileVersion("0.3.0.0")]
+#endif
 
 namespace Synko {
     static class Program {
@@ -26,10 +36,10 @@ namespace Synko {
             using(var input=Assembly.GetExecutingAssembly().GetManifestResourceStream(name))
             using(var output=new MemoryStream()){input.CopyTo(output);return output.ToArray();}
         }
-        static string ExtractLoader(){
-            const string name="WebView2Loader.dll";
+        static string ExtractLoader(){return Extract("WebView2Loader.dll",Files.Root);}
+        internal static string Extract(string name,string root){
             byte[] data=Resource(name);var sum=J.Hash(data);
-            string folder=Path.Combine(Files.Root,"Runtime",sum.Substring(0,20));
+            string folder=Path.Combine(root,"Runtime",sum.Substring(0,20));
             Directory.CreateDirectory(folder);var path=Path.Combine(folder,name);
             if(File.Exists(path))J.Check(J.Hash(File.ReadAllBytes(path))==sum);
             else {
@@ -52,10 +62,10 @@ namespace Synko {
         [DllImport("user32.dll")]static extern bool ShowWindowAsync(IntPtr handle,int command);
         [STAThread] static void Main(string[] args){
             bool created;
-            using(var instance=new Mutex(true,@"Local\Synko.Conexao."+System.Security.Principal.WindowsIdentity.GetCurrent().User.Value,out created)){
+            using(var instance=new Mutex(true,Files.MutexPrefix+System.Security.Principal.WindowsIdentity.GetCurrent().User.Value,out created)){
                 if(!created){
                     foreach(Process other in Process.GetProcessesByName(Process.GetCurrentProcess().ProcessName)){
-                        if(other.Id!=Process.GetCurrentProcess().Id&&other.MainWindowTitle=="Synko"){
+                        if(other.Id!=Process.GetCurrentProcess().Id&&other.MainWindowTitle==Files.AppTitle){
                             ShowWindowAsync(other.MainWindowHandle,9);SetForegroundWindow(other.MainWindowHandle);break;
                         }
                     }
@@ -98,7 +108,7 @@ namespace Synko {
         bool ready,exiting;
         public Window(string first){
             initial=first;
-            Text="Synko";StartPosition=FormStartPosition.CenterScreen;
+            Text=Files.AppTitle;StartPosition=FormStartPosition.CenterScreen;
             Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath);
             AutoScaleMode=AutoScaleMode.None;
             var area=Screen.FromPoint(Cursor.Position).WorkingArea;
@@ -189,8 +199,16 @@ namespace Synko {
                 if(k=="sync")ready=true;
                 if(!ready)return;
                 switch(k){
+#if SYNKO_UNIVERSAL
+                    case "pick":
+                        var peer=link.Active;
+                        if(peer!=null&&peer.Sid==J.Get(cmd,"sid"))Pick(J.Get(cmd,"type"),peer);
+                        break;
+                    case "view":link.Command(cmd);break;
+#else
                     case "pick":Pick(J.Get(cmd,"type"));break;
                     case "view":Reveal(link.Location(J.Id(cmd)));break;
+#endif
                     case "pref":link.Command(cmd);if(J.Get(cmd,"key")=="color")ThemeFrame(link.Black);break;
                     case "downloads":Directory.CreateDirectory(Files.Inbox);Reveal(null);break;
                     case "wifi":Process.Start(new ProcessStartInfo("ms-settings:network-wifi"){UseShellExecute=true});break;
@@ -208,8 +226,13 @@ namespace Synko {
             var path=Path.GetFullPath(file);
             Process.Start(new ProcessStartInfo("explorer.exe","/select,\""+path+"\""){UseShellExecute=false});
         }
+#if SYNKO_UNIVERSAL
+        void Pick(string type,Session peer){
+            if(peer==null||!peer.Connected)return;
+#else
         void Pick(string type){
             var peer=link.Active;if(peer==null||!peer.Connected)return;
+#endif
             if(type=="folder"){
                 using(var picker=new FolderBrowserDialog{Description="Escolha uma pasta para enviar como ZIP pelo Synko",ShowNewFolderButton=false}){
                     if(picker.ShowDialog(this)==DialogResult.OK)link.Prepare(new[]{picker.SelectedPath},true,peer);

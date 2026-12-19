@@ -27,6 +27,7 @@ namespace Synko {
         }
     }
 
+#if !SYNKO_UNIVERSAL
     internal sealed class LinkClient : IDisposable {
         public const string Name="Meu PC";
         readonly object gate=new object(),book=new object();
@@ -87,6 +88,9 @@ namespace Synko {
             }catch{}
         }
         public void Scan() {
+            // The iPhone does not advertise itself over UDP. Use only the
+            // supplied IP address or the last confirmed peer in this profile.
+            if(Files.IphoneProfile)return;
             if(stopped||active!=null||Interlocked.CompareExchange(ref busyScan,1,0)!=0)return;
             int current=Interlocked.Increment(ref scanEpoch);
             lock(gate){scanAfter=J.Now+6500;devices.Clear();}
@@ -262,23 +266,25 @@ namespace Synko {
         }
         void Voice(string id){
             ThreadPool.QueueUserWorkItem(delegate{
-                string data="";
+                string data="",format="webm";
                 try{
                     string path;long size;
                     lock(book){
                         var m=history[id];path=Location(id);
                         J.Check(path!=null&&J.Get(m,"kind")=="file"&&J.Get(m,"s")=="done");
-                        J.Check(System.Text.RegularExpressions.Regex.IsMatch(J.Get(m,"name"),@"\ASynko-Voz-[1-9][0-9]{0,2}s-[a-f0-9]{8}\.webm\z"));
+                        string name=J.Get(m,"name");
+                        if(Files.IphoneProfile&&name.EndsWith(".m4a",StringComparison.Ordinal))format="m4a";
+                        J.Check(System.Text.RegularExpressions.Regex.IsMatch(name,@"\ASynko-Voz-[1-9][0-9]{0,2}s-[a-f0-9]{8}\."+format+@"\z"));
                         size=J.Number(m,"size");J.Check(size>=32&&size<=MediaLimit);
                     }
                     J.Check(Files.LocalPath(path)&&(File.GetAttributes(path)&FileAttributes.ReparsePoint)==0);
                     using(var input=new BinaryReader(new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.Read))){
                         J.Check(input.BaseStream.Length==size);var bytes=input.ReadBytes((int)size);
-                        J.Check(bytes.Length==size&&MediaHeader(bytes,true));
+                        J.Check(bytes.Length==size&&(format=="m4a"?System.Text.Encoding.ASCII.GetString(bytes,4,4)=="ftyp":MediaHeader(bytes,true)));
                         data=Convert.ToBase64String(bytes);
                     }
                 }catch{}
-                Emit(J.Obj("k","voice","id",id,"data",data));
+                Emit(J.Obj("k","voice","id",id,"data",data,"format",format));
             });
         }
         public void Command(Data cmd){
@@ -330,4 +336,5 @@ namespace Synko {
             }
         }
     }
+#endif
 }

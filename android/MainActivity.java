@@ -169,7 +169,9 @@ public final class MainActivity extends Activity implements LinkService.Screen {
                     if(service==null&&!"sync".equals(kind)){event(Wire.obj("k","toast","text","Aguarde a conexão iniciar.").toString());return;}
                     if(service==null)return;
                     switch(kind){
-                        case "pick":select(cmd.optString("type"));break;
+                        case "pick":
+                            Session peer=service.active;
+                            if(peer!=null&&peer.sid.equals(cmd.optString("sid")))select(cmd.optString("type"));break;
                         case "view":showFile(cmd.optString("id"));break;
                         case "direct":requestDirect();break;
                         case "wifi":startActivity(new Intent(Settings.ACTION_WIFI_SETTINGS));break;
