@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -20,6 +21,8 @@ import (
 var page string
 
 func init() { runtime.LockOSThread() }
+
+func configureSpeech(_ *exec.Cmd) {}
 
 func locations() (string, string, error) {
 	home, err := os.UserHomeDir()
@@ -82,16 +85,74 @@ type queue struct {
 	mu      sync.Mutex
 	pending []string
 	resync  bool
+	notices []nativeNotice
+	prefs   *nativeNotice
+	raise   bool
+	contact string
+}
+
+// Native events are never replayed from history or forwarded to WebKit.
+// Keep them separate so a transfer progress burst cannot erase a delivery.
+type nativeNotice struct {
+	K, Title, Body, Contact string
+	Test, Alerts, Previews  bool
+	Clear                   bool
 }
 
 func (q *queue) push(raw string) {
 	q.mu.Lock()
 	defer q.mu.Unlock()
+	if strings.Contains(raw, `"k":"arrival"`) || strings.Contains(raw, `"k":"prefs"`) {
+		var v nativeNotice
+		if json.Unmarshal([]byte(raw), &v) == nil {
+			switch v.K {
+			case "arrival":
+				if v.Body != "" && (q.prefs == nil || q.prefs.Alerts) {
+					if len(q.notices) >= 64 {
+						// Under a flood keep the most recent banner.
+						q.notices = q.notices[:1]
+					}
+					q.notices = append(q.notices, v)
+				}
+				return
+			case "prefs":
+				old := q.prefs
+				if old == nil || old.Alerts != v.Alerts || old.Previews != v.Previews {
+					v.Clear = !v.Alerts || (old != nil && old.Previews && !v.Previews)
+					if v.Clear {
+						q.notices = nil
+					}
+					q.prefs = &v
+					q.notices = append(q.notices, v)
+				}
+			}
+		}
+	}
 	if len(q.pending) > 256 {
 		q.pending = nil
 		q.resync = true
 	}
 	q.pending = append(q.pending, raw)
+}
+
+func (q *queue) activate(contact string) {
+	q.mu.Lock()
+	q.raise, q.contact = true, contact
+	q.mu.Unlock()
+}
+
+// Called only by the GTK / Cocoa timer, including while WebKit is reloading.
+func (q *queue) deliverNotices(show func(nativeNotice), focus func()) {
+	q.mu.Lock()
+	list, raise := q.notices, q.raise
+	q.notices, q.raise = nil, false
+	q.mu.Unlock()
+	for _, n := range list {
+		show(n)
+	}
+	if raise {
+		focus()
+	}
 }
 
 // A single native UI timer drains events on the application thread. No
@@ -102,6 +163,11 @@ func (q *queue) drain(a *app, run func(string)) {
 	q.resync = false
 	list := q.pending
 	q.pending = nil
+	if !more && q.contact != "" {
+		cmd, _ := json.Marshal(map[string]string{"k": "notification-open", "contact": q.contact})
+		list = append(list, string(cmd))
+		q.contact = ""
+	}
 	q.mu.Unlock()
 	if more {
 		a.engine.Post("{\"k\":\"sync\"}")

@@ -21,14 +21,14 @@ function composer(){
       <div class="composer glass">
         <div class="entry">
           <textarea id="message" rows="1" maxlength="5000" enterkeyhint="send" aria-label="Digite uma mensagem" placeholder="Digite uma mensagem">${esc(draft)}</textarea>
-          ${tool('mic','Gravar áudio','mic','micBtn',23)}
+          ${btn('cancel-mic','Cancelar ditado',ico('x',18),'tool cancelMic','hidden')}
+          ${btn('mic','Ditar mensagem',ico('mic',23),'tool micBtn','aria-pressed="false"')}
         </div>
         <div class="composerTools">
           ${btn('more','Anexar',ico('plus',23),'disc addBtn','aria-expanded="false"')}
           ${tool('camera','Tirar foto','camera','disc',22)+tool('photos','Enviar fotos','image-plus','disc',22)}
           ${tool('send','Enviar mensagem','arrow-up','sendBtn',24)}
         </div>
-        <div class="recordBar" hidden></div>
       </div>
     </div></footer>`;
 }

@@ -39,7 +39,8 @@ const ownName=()=>state.self||(iphone?'iPhone':phone?'Android':'Meu PC');
 let state={state:'starting'}, devices=[], items=[],scan=false,opened=false,tab='home',fileFilter='all',transferFilter='active';
 let sheet='',selectedId='',confirming='',draft='',manual='',timer,first=true,reading=false,searchIndex=0,searchHits=[];
 let prefs={color:'light',accent:'silver',motion:'auto'};
-let navTab='',tabScroll={};
+let navTab='',tabScroll={},trayEnabled=false;
+let alerts=true,alertPreviews=false,alertsBlocked=false;
 /*CONTROLS*/
 const previews=new Map(),requested=new Set();
 html.dataset.platform=iphone?'ios':phone?'android':'windows';
@@ -67,7 +68,7 @@ function theme(){
   $('meta[name=theme-color]').content=prefs.color==='night'?'#000000':'#f8f9fb';
 }
 function modal(name,title,content='',cls=''){
-  if(recording&&!recording.blob&&(recording.rec?.state==='recording'||recording.native))finishVoice();
+  if(recording)discardVoice();
   if(sheet==='camera'&&name!=='camera')releaseCamera();
   sheet=name;
   dialog.innerHTML=`<div class="modalHead"><h2 id="modal-title" tabindex="-1">${esc(title)}</h2>${name==='pair'?'':tool('close','Fechar','x')}</div>${content}`;
@@ -92,7 +93,7 @@ function resize(){
   t.style.height='auto';t.style.height=Math.min(104,t.scrollHeight)+'px';
   t.placeholder='Digite uma mensagem';
   $('.composer').classList.toggle('writing',!!t.value.trim());
-  $('.sendBtn').disabled=!t.value.trim();
+  $('.sendBtn').disabled=!!recording||!t.value.trim();
   $('.sendBtn').tabIndex=t.value.trim()?0:-1;
 }
 function hero(){
@@ -224,9 +225,9 @@ function progress(m) {
 function stamp(m){
   return `<span class="stamp"><time>${formatTime(m.at)}</time>${m.s==='failed'||m.s==='cancelled'?ico('circle-alert',15):m.out?ico(m.s==='done'?'check-check':'clock-3',16):''}</span>`;
 }
-function card(m){
+function bubble(m){
   const cls='bubble '+(m.out?'mine':'theirs');
-  if(m.kind==='text')return `<div class="${cls} kind-text" dir="auto"><span>${esc(m.name)}</span> ${stamp(m)}</div>`;
+  if(m.kind==='text')return `<div class="${cls} kind-text" dir="auto"><span>${messageText(m.name)}</span> ${stamp(m)}</div>`;
   if(active(m))return `<div class="${cls} transferWrap">${progress(m)}<div class="beneath"><span>${ico(m.out?'arrow-up-right':'arrow-down-left',15)}${status(m)}${m.s==='running'&&m.rate>0?' · '+size(m.rate)+'/s':''}</span>${stamp(m)}</div></div>`;
   if(isVoice(m)&&m.s==='done')return voiceCard(m,cls);
   const file=btn('file:'+m.id,'Ver '+(m.saved||m.name),`${thumb(m)}<span class="fileWords"><strong class="clip">${esc(m.saved||m.name)}</strong><small>${status(m)} · ${size(m.size)}</small></span>${ico(m.s==='done'?'eye':'info',20,'fileAddress')}`,'fileInside');
@@ -402,14 +403,56 @@ function fileInfo(m) {
     iphone?iphoneFileActions(m):action('view:'+m.id,phone?'Abrir arquivo':'Mostrar na pasta',phone?'square-arrow-up-right':'folder-open','primary full')}`);
   if(picture)post('image',{id:m.id,large:true});
 }
+function traySetting(){
+  if(!desktop||nativeKit)return '';
+  return '<h3 class="settingTitle">Windows</h3>'+btn('tray','Manter em segundo plano',
+    `<span>Manter em segundo plano<small>Ao fechar a janela, o Synko continua na área de notificação, ao lado do relógio. Clique com o botão direito no ícone para sair.</small></span><i class="toggle ${trayEnabled?'on':''}"></i>`,
+    'settingRow traySetting','role="switch" aria-checked="'+trayEnabled+'"');
+}
+function alertSummary(){
+  if(!alerts)return 'Desativadas neste aparelho';
+  if(alertsBlocked)return state.platform==='Linux'?'Serviço indisponível':'Permissão necessária';
+  return alertPreviews?'Com prévia de mensagens e arquivos':'Conteúdo oculto';
+}
+function notificationSettings(){
+  const toggle=(key,label,help,on)=>btn(key,label,
+    `<span>${label}<small>${help}</small></span><i class="toggle ${on?'on':''}"></i>`,
+    'settingRow notificationSetting','role="switch" aria-checked="'+on+'"');
+  const blocked=alertsBlocked&&alerts;
+  const system=iphone?'iPhone':android?'Android':state.platform==='Mac'?'Mac':'sistema';
+  let hint=iphone?'Mantenha o Synko em primeiro plano. A conexão local pausa quando você sai do app.':
+    android?'Mantenha a conexão ativa. Remover o Synko dos apps recentes encerra a conexão.':
+    desktop&&!nativeKit?'Para receber com a janela fechada, ative “Manter em segundo plano” nos ajustes do Synko.':
+    'Mantenha o Synko aberto ou minimizado para receber.';
+  if(blocked)hint=state.platform==='Linux'?
+    'O serviço de notificações do Linux não respondeu. Confira os ajustes do sistema e teste de novo.':
+    `Permita as notificações do Synko nos ajustes do ${system}. As transferências continuam funcionando.`;
+  modal('notifications','Notificações',
+    toggle('alerts','Avisar ao receber','Quando chegar uma mensagem ou um arquivo terminar de ser salvo.',alerts)+
+    (alerts?toggle('previews','Mostrar prévias','Exibe o texto ou o nome do arquivo na notificação deste aparelho.',alertPreviews):'')+
+    `<p class="hint block">${alerts?hint:'Os avisos de novas mensagens e arquivos estão desativados neste aparelho.'}</p>`+
+    (alerts?(blocked&&phone?action('notification-settings','Abrir ajustes do '+system,'bell','primary full'):
+      action('notification-test','Testar notificação','bell','primary full')):'')+
+    action('settings','Voltar aos ajustes',null,'secondary full'));
+}
+function updateAlerts(enabled,preview,blocked){
+  if(alerts===enabled&&alertPreviews===preview&&alertsBlocked===blocked)return;
+  alerts=enabled;alertPreviews=preview;alertsBlocked=blocked;
+  if(sheet==='notifications')notificationSettings();
+  else if(sheet==='settings'){
+    const sub=$('[data-action="notifications"] small',dialog);
+    if(sub)sub.textContent=alertSummary();
+  }
+}
 function settings(){
   modal('settings','Ajustes',`<div class="self">${avatar(iconMe,false,'','blue')}<div><strong>${esc(ownName())}</strong><p>Este dispositivo</p></div></div>
     <h3 class="settingTitle">Aparência</h3>
     <div class="themes">${[['light','Claro','sun'],['night','Preto','moon']].map(([k,t,i])=>btn('color:'+k,t,ico(i)+t+(prefs.color===k?ico('circle-check',18):''),prefs.color===k?'active':'',`aria-pressed="${prefs.color===k}"`)).join('')}</div>
     <div class="settingRow"><span>Cor de destaque</span><div class="dots">${[['silver','Prata'],['graphite','Grafite'],['pearl','Pérola']].map(([k,t])=>btn('accent:'+k,t,prefs.accent===k?ico('check',16):'',k,`aria-pressed="${prefs.accent===k}"`)).join('')}</div></div>
     ${btn('motion','Reduzir animações',`<span>Reduzir animações</span><i class="toggle ${prefs.motion==='off'||motionPref.matches?'on':''}"></i>`,'settingRow','role="switch" aria-checked="'+(prefs.motion==='off'||motionPref.matches)+'"'+(motionPref.matches?' disabled':''))}
-    ${iphone?iphoneSettings():android?`<h3 class="settingTitle">Wi-Fi Direct</h3><div class="options">${passwordRow()}${state.direct?row('details','Ver rede ativa','wifi'):row('direct-help','Usar Wi-Fi Direct','radio')}</div>`:''}
-    <div class="options">${state.known&&(!iphone||!online())?row('device','Dispositivo vinculado','monitor-smartphone',peerName()):''}
+    ${iphone?iphoneSettings():android?`<h3 class="settingTitle">Wi-Fi Direct</h3><div class="options">${passwordRow()}${state.direct?row('details','Ver rede ativa','wifi'):row('direct-help','Usar Wi-Fi Direct','radio')}</div>`:traySetting()}
+    <div class="options">${universal?row('notifications','Notificações','bell',alertSummary()):''}
+    ${state.known&&(!iphone||!online())?row('device','Dispositivo vinculado','monitor-smartphone',peerName()):''}
     ${row('downloads',iphone?'Arquivos recebidos':'Abrir downloads','folder-down')+row('about','Sobre o Synko','info')}</div>`);
 }
 function device(){
@@ -448,7 +491,7 @@ function filterSearch(step=0){
   }
 }
 function send(){
-  const field=$('#message');if(!online()||!field||!field.value.trim())return;
+  const field=$('#message');if(recording||!online()||!field||!field.value.trim())return;
   echoSend();post('text',{text:field.value.trim()});field.value=draft='';resize();field.focus();
 }
 function back(){
@@ -464,8 +507,11 @@ window.synkoBack=back;
 function act(command) {
   const [a,value]=command.split(':');
   if(attachOpen&&a!=='more'&&a!=='chips')collapseAttachments();
+  if(recording&&['pick','photos','more','emoji','attach','listen','camera','send'].includes(a))return;
+  if(recording&&['back','tab','switch','search'].includes(a))discardVoice();
   if(universal&&universalAct(a,value))return;
   switch(a){
+    case 'copy':copyMessage(value);break;
     case 'tab':if(tab===value){$('#homeBody').scrollTop=0;break;}tab=value;opened=false;if(tab==='transfers')transferFilter=files().some(active)?'active':'done';renderHome();page();break;
     case 'ff':fileFilter=value;renderHome();break;
     case 'tf':transferFilter=value;renderHome();break;
@@ -507,11 +553,10 @@ function act(command) {
     case 'more':openAttachments();break;
     case 'chips':toggleChips();break;
     case 'mic':beginVoice();break;
-    case 'stop-voice':finishVoice();break;
-    case 'discard':discardVoice();break;
+    case 'cancel-mic':discardVoice();break;
     case 'listen':playVoice(value);break;
     case 'send-clip':deliverMedia();break;
-    case 'camera':if(recording){toast('Envie ou descarte o áudio antes de fotografar.');break;}if(dialog.open)close();camera();break;
+    case 'camera':if(recording)break;if(dialog.open)close();camera();break;
     case 'flip':camera(!lensFront);break;
     case 'snap':snap();break;
     case 'retake':camera(lensFront);break;
@@ -521,11 +566,25 @@ function act(command) {
     case 'file':fileInfo(items.find(m=>m.id===value));break;
     case 'view':close();post('view',{id:value});break;
     case 'settings':settings();break;
+    case 'notifications':notificationSettings();break;
+    case 'alerts':case 'previews':{
+      const on=a==='alerts'?!alerts:!alertPreviews;
+      if(a==='previews'&&!alerts)break;
+      updateAlerts(a==='alerts'?on:alerts,a==='previews'?on:alertPreviews,alertsBlocked);
+      post('pref',{key:a,value:on?'on':'off'});
+      const toggle=$('button[data-action="'+a+'"]',dialog);
+      if(toggle)toggle.focus({preventScroll:true});
+      break;
+    }
+    case 'notification-test':if(alerts)post(a);break;
+    case 'notification-settings':if(alerts&&phone&&alertsBlocked)post(a);break;
+    case 'tray':if(desktop&&!nativeKit)post('tray',{enabled:!trayEnabled});break;
     case 'color':case 'motion':case 'accent':{
       const setting=a==='motion'?(prefs.motion==='off'?'auto':'off'):value;
       prefs[a]=setting;theme();post('pref',{key:a,value:setting});settings();break;
     }
-    case 'about':modal('about','Sobre o Synko',`<p class="hint">${universal?'Synko 0.5 · '+esc(state.platform||ownName()):iphone?'Synko 0.4 · iPhone':pcProfile?'Synko 0.4 · Windows para iPhone':'Synko 0.3 · Android e Windows'}</p><p class="hint block">Mensagens e arquivos passam pela rede local. Cada aparelho guarda os últimos 150 itens da conversa. Uma conexão ativa por vez.</p>
+    case 'about':modal('about','Sobre o Synko',`<p class="hint">${universal?'Synko 0.7.0 · '+esc(state.platform||ownName()):iphone?'Synko 0.4 · iPhone':pcProfile?'Synko 0.4 · Windows para iPhone':'Synko 0.3 · Android e Windows'}</p><p class="hint block">Mensagens e arquivos passam pela rede local. Cada aparelho guarda os últimos 150 itens da conversa. Uma conexão ativa por vez.</p>
+      <p class="hint block">Toque no microfone para ditar em português e no quadrado para parar. O Synko transcreve até um minuto por vez neste aparelho. Revise o texto e toque em Enviar.</p>
       <p class="hint block">O limite é de 32 GB por envio e 40 itens por seleção. As pastas são convertidas em ZIP antes de enviar.</p>${row('licenses','Licenças','file-text')}`);break;
     case 'licenses':modal('licenses','Licenças','<p class="legal">'+esc(ASSETS.licenses)+'</p>');break;
     case 'emoji':modal('emojis','Escolher emoji','<div class="emojiGrid">'+Array.from('😀😄😂😊🥰😍😎🥳😅🤔🤩😉🙌👍👋🤝👏👌❤️💜💙🔥🚀📸💻📂📎✅🎵⭐'.replaceAll('\uFE0F','')).map(x=>btn('insert:'+x,x,x)).join('')+'</div>','bottomSheet');break;
@@ -540,7 +599,23 @@ function act(command) {
 function valid(m){return m&&/^[a-f0-9]{32}$/.test(m.id)&&['file','text'].includes(m.kind)&&typeof m.name==='string';}
 function receive(data){
   switch(data.k){
-    case 'prefs':prefs={color:data.color==='night'?'night':'light',accent:['pearl','graphite'].includes(data.accent)?data.accent:'silver',motion:data.motion||'auto'};theme();break;
+    case 'copied':copied(data.id);break;
+    case 'tray':{
+      trayEnabled=!!data.enabled;
+      const b=$('.traySetting',dialog);
+      if(b){b.setAttribute('aria-checked',String(trayEnabled));$('.toggle',b).classList.toggle('on',trayEnabled);}
+      break;
+    }
+    case 'prefs':
+      prefs={color:data.color==='night'?'night':'light',accent:['pearl','graphite'].includes(data.accent)?data.accent:'silver',motion:data.motion||'auto'};
+      updateAlerts(data.alerts!==false,data.previews===true,alertsBlocked);
+      theme();break;
+    case 'notification-status':updateAlerts(alerts,alertPreviews,data.blocked===true);break;
+    case 'notification-open':
+      if(!data.contact||!hasThread()||data.contact!==state.contact||recording)break;
+      if(dialog.open&&!['settings','notifications','about','device'].includes(sheet))break;
+      if(dialog.open)close();
+      tab='home';opened=true;renderHome();page();resize();scrollEnd();break;
     case 'password':afterPassword(data);break;
     case 'voice':audioData(data);break;
     case 'captured':finishDelivery(data);break;
@@ -591,7 +666,7 @@ function receive(data){
       break;
     }
     case 'toast':toast(data.text);break;
-    case 'nativeVoice':if(iphone)iphoneVoice(data);break;
+    case 'dictation':dictationEvent(data);break;
     case 'nativePhoto':if(iphone)iphonePhoto(data);break;
     case 'group':showNetwork(data);break;
     case 'image':{
@@ -605,7 +680,9 @@ function receive(data){
 }
 window.synkoReceive=receive;
 if(desktop&&!nativeKit)window.chrome.webview.addEventListener('message',e=>receive(JSON.parse(e.data)));
+document.addEventListener('auxclick',openMessageLink);
 document.addEventListener('click',event=>{
+  if(openMessageLink(event))return;
   const b=event.target.closest('button[data-action]');if(b&&!b.disabled)act(b.dataset.action);
 });
 document.addEventListener('pointerdown',event=>{

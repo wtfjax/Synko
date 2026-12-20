@@ -55,6 +55,7 @@ public final class AndroidProbe {
                 Wire.require(Arrays.equals(LocalFiles.Sink.received,src.data));
             }
             until(()->app.done.containsAll(Arrays.asList("Olá do iPhone 👋","Do outro lado ✓")),"mensagens no cliente Android");
+            app.checkNotices(n == 0 ? 2 : 3);
             System.out.println("ok");Wire.require("close".equals(pipe.readLine()));s.shutdown();worker.join(5000);
         }
     }
@@ -93,6 +94,7 @@ public final class AndroidProbe {
             until(()->app.done.containsAll(Arrays.asList("peer.bin","iPhone.bin",
                 "Olá do iPhone 👋","Do outro lado ✓")),"itens no Android");
             Wire.require(Arrays.equals(LocalFiles.Sink.received,src.data));
+            app.checkNotices(2);
             System.out.println("ok");
             Wire.require("close".equals(pipe.readLine()));
             s.shutdown();worker.join(5000);
@@ -125,6 +127,7 @@ public final class AndroidProbe {
                 Wire.require(client.enqueue(data)&&server.enqueue(new LocalFiles.Source()));
                 until(()->a.done.containsAll(Arrays.asList(text,reply,"peer.bin"))&&b.done.containsAll(Arrays.asList(text,reply,"peer.bin"))&&!client.inTransfer()&&!server.inTransfer(),"texto e arquivos Android");
                 Wire.require(Arrays.equals(LocalFiles.Sink.received,data.data));
+                a.checkNotices(2*(round+1));b.checkNotices(2*(round+1));
                 server.shutdown();client.shutdown();ta.join(3000);tb.join(3000);
             }
         }
@@ -142,6 +145,18 @@ final class LinkService {
     volatile boolean visible=true,accepting=true;
     volatile String secret="";
     final Map<String,String> names=new ConcurrentHashMap<>();
+    final Map<String,JSONObject> items=new ConcurrentHashMap<>();
+    final List<String> notices=new CopyOnWriteArrayList<>();
+    void checkNotices(int count)throws Exception{
+        Wire.require(notices.size()==count);
+        Wire.require(Collections.frequency(notices,"Nova mensagem")==(count+1)/2);
+        Wire.require(Collections.frequency(notices,"Arquivo recebido")==count/2);
+    }
+    void notice(JSONObject entry,String status,String saved){
+        Arrival a=Arrival.received("test","Dispositivo",entry.optString("kind"),entry.optString("name"),
+            saved==null?"":saved,status,entry.optBoolean("out",true),false);
+        if(a!=null)notices.add(a.body);
+    }
     final Set<String> done=ConcurrentHashMap.newKeySet();
     static String friendly(String name,String fallback){return name.isEmpty()?fallback:name;}
     String token(){return secret;}
@@ -150,10 +165,13 @@ final class LinkService {
     boolean exists(String id){return names.containsKey(id);}
     void record(JSONObject entry,Uri uri,boolean save){
         String name=entry.optString("name");
+        items.put(entry.optString("id"),entry);
+        notice(entry,entry.optString("s"),"");
         names.put(entry.optString("id"),name);
         if("done".equals(entry.optString("s")))done.add(name);
     }
     void update(String id,String status,long loaded,long rate,String hash,Uri location,String display){
+        notice(items.get(id),status,display);
         if("done".equals(status))done.add(names.get(id));
     }
     Object getContentResolver(){return null;}

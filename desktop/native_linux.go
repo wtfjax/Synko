@@ -2,13 +2,35 @@ package main
 
 import (
 	"errors"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"unsafe"
 
 	"github.com/ebitengine/purego"
 )
+
+func fastSpeechCPU() bool {
+	info, err := os.ReadFile("/proc/cpuinfo")
+	if err != nil {
+		return false
+	}
+	seen := false
+	for _, line := range strings.Split(string(info), "\n") {
+		key, value, ok := strings.Cut(line, ":")
+		if !ok || strings.TrimSpace(key) != "flags" {
+			continue
+		}
+		flags := " " + value + " "
+		if !strings.Contains(flags, " avx2 ") || !strings.Contains(flags, " fma ") || !strings.Contains(flags, " f16c ") {
+			return false
+		}
+		seen = true
+	}
+	return seen
+}
 
 // GTK 3 + WebKitGTK 4.1. Runtime binding keeps cross builds independent
 // of a host sysroot. All widgets and callback handlers use the main thread.
@@ -26,6 +48,10 @@ var gui struct {
 	filterName, filterMime   func(uintptr, string)
 	addFilter                func(uintptr, uintptr)
 	picking                  bool
+	atom                     func(string, int32) uintptr
+	clipboard                func(uintptr) uintptr
+	setText                  func(uintptr, string, int32)
+	storeText                func(uintptr)
 }
 
 func takeString(p *byte) string {
@@ -94,6 +120,22 @@ func pick(a *app, c command) {
 	}
 	a.choose(c.Sid, paths, dir)
 }
+func copyText(text string) bool {
+	board := gui.clipboard(gui.atom("CLIPBOARD", 0))
+	if board == 0 {
+		return false
+	}
+	gui.setText(board, text, int32(len(text)))
+	gui.storeText(board)
+	return true
+}
+func openLink(a *app, url string) {
+	go func() {
+		if exec.Command("xdg-open", url).Run() != nil {
+			a.toast("Não consegui abrir o link no navegador.")
+		}
+	}()
+}
 func reveal(a *app, file string) {
 	path := a.docs
 	if file != "" {
@@ -126,6 +168,7 @@ func window(a *app, q *queue) error {
 	var position func(uintptr, int32)
 	var add func(uintptr, uintptr)
 	var show, unset func(uintptr)
+	var present func(uintptr)
 	var signal func(uintptr, string, uintptr, uintptr, uintptr, uint32) uint64
 	var timer func(uint32, uintptr, uintptr) uint32
 	var removeSource func(uint32) int32
@@ -138,12 +181,17 @@ func window(a *app, q *queue) error {
 	bind(gtk, "gtk_window_set_position", &position)
 	bind(gtk, "gtk_container_add", &add)
 	bind(gtk, "gtk_widget_show_all", &show)
+	bind(gtk, "gtk_window_present", &present)
 	bind(gtk, "gtk_drag_dest_unset", &unset)
 	bind(gtk, "g_signal_connect_data", &signal)
 	bind(gtk, "g_timeout_add", &timer)
 	bind(gtk, "g_source_remove", &removeSource)
 	bind(gtk, "gtk_main", &main)
 	bind(gtk, "gtk_main_quit", &quit)
+	bind(gtk, "gdk_atom_intern", &gui.atom)
+	bind(gtk, "gtk_clipboard_get", &gui.clipboard)
+	bind(gtk, "gtk_clipboard_set_text", &gui.setText)
+	bind(gtk, "gtk_clipboard_store", &gui.storeText)
 	bind(gtk, "gtk_file_chooser_native_new", &gui.nativeNew)
 	bind(gtk, "gtk_native_dialog_run", &gui.run)
 	bind(gtk, "gtk_native_dialog_destroy", &gui.destroy)
@@ -221,8 +269,16 @@ func window(a *app, q *queue) error {
 	signal(gui.web, "context-menu", purego.NewCallback(func(_, _, _, _, _ uintptr) int32 { return 1 }), 0, 0, 0)
 	unset(gui.web)
 	add(gui.win, gui.web)
+	signal(gui.win, "unmap", purego.NewCallback(func(_, _ uintptr) {
+		a.suspendInput()
+	}), 0, 0, 0)
 	signal(gui.win, "destroy", purego.NewCallback(func(_, _ uintptr) { live = false; quit() }), 0, 0, 0)
+	alerts := newLinuxAlerts(a, q)
+	defer alerts.cancel()
 	tick := timer(40, purego.NewCallback(func(_ uintptr) int32 {
+		if live {
+			q.deliverNotices(alerts.post, func() { present(gui.win) })
+		}
 		if live && loaded {
 			q.drain(a, func(js string) { run(gui.web, js, 0, 0, 0) })
 		}

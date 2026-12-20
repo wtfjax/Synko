@@ -17,8 +17,8 @@ using Data = System.Collections.Generic.Dictionary<string, object>;
 [assembly: AssemblyProduct("Synko")]
 #if SYNKO_UNIVERSAL
 [assembly: AssemblyTitle("Synko · Universal")]
-[assembly: AssemblyVersion("0.5.0.0")]
-[assembly: AssemblyFileVersion("0.5.0.0")]
+[assembly: AssemblyVersion("0.7.0.0")]
+[assembly: AssemblyFileVersion("0.7.0.0")]
 #elif SYNKO_IPHONE
 [assembly: AssemblyTitle("Synko · iPhone")]
 [assembly: AssemblyVersion("0.4.0.0")]
@@ -38,15 +38,23 @@ namespace Synko {
         }
         static string ExtractLoader(){return Extract("WebView2Loader.dll",Files.Root);}
         internal static string Extract(string name,string root){
-            byte[] data=Resource(name);var sum=J.Hash(data);
-            string folder=Path.Combine(root,"Runtime",sum.Substring(0,20));
-            Directory.CreateDirectory(folder);var path=Path.Combine(folder,name);
-            if(File.Exists(path))J.Check(J.Hash(File.ReadAllBytes(path))==sum);
-            else {
-                using(var f=new FileStream(path,FileMode.CreateNew,FileAccess.Write,FileShare.None))f.Write(data,0,data.Length);
-                J.Check(J.Hash(File.ReadAllBytes(path))==sum);
+            // Large resources are streamed, never kept in a second 60 MB buffer.
+            using(var source=Assembly.GetExecutingAssembly().GetManifestResourceStream(name))
+            using(var sha=System.Security.Cryptography.SHA256.Create()){
+                var sum=J.Hex(sha.ComputeHash(source));
+                string folder=Path.Combine(root,"Runtime",sum.Substring(0,20));
+                Directory.CreateDirectory(folder);var path=Path.Combine(folder,name);
+                if(!File.Exists(path)){
+                    string part=path+"."+Guid.NewGuid().ToString("N")+".tmp";
+                    try{
+                        source.Position=0;
+                        using(var f=new FileStream(part,FileMode.CreateNew,FileAccess.Write,FileShare.None))source.CopyTo(f);
+                        using(var f=File.OpenRead(part))J.Check(J.Hex(sha.ComputeHash(f))==sum);
+                        File.Move(part,path);
+                    }finally{if(File.Exists(part))File.Delete(part);}
+                }else using(var f=File.OpenRead(path))J.Check(J.Hex(sha.ComputeHash(f))==sum);
+                return folder;
             }
-            return folder;
         }
         static Assembly Resolve(object sender,ResolveEventArgs args) {
             var name=new AssemblyName(args.Name).Name;
@@ -62,8 +70,11 @@ namespace Synko {
         [DllImport("user32.dll")]static extern bool ShowWindowAsync(IntPtr handle,int command);
         [STAThread] static void Main(string[] args){
             bool created;
-            using(var instance=new Mutex(true,Files.MutexPrefix+System.Security.Principal.WindowsIdentity.GetCurrent().User.Value,out created)){
+            var name=Files.MutexPrefix+System.Security.Principal.WindowsIdentity.GetCurrent().User.Value;
+            using(var restore=new EventWaitHandle(false,EventResetMode.AutoReset,name+".Show"))
+            using(var instance=new Mutex(true,name,out created)){
                 if(!created){
+                    restore.Set();
                     foreach(Process other in Process.GetProcessesByName(Process.GetCurrentProcess().ProcessName)){
                         if(other.Id!=Process.GetCurrentProcess().Id&&other.MainWindowTitle==Files.AppTitle){
                             ShowWindowAsync(other.MainWindowHandle,9);SetForegroundWindow(other.MainWindowHandle);break;
@@ -76,16 +87,16 @@ namespace Synko {
                     Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);
                     AppDomain.CurrentDomain.AssemblyResolve+=Resolve;
                     string first=args.FirstOrDefault(x=>x.StartsWith("--conectar=",StringComparison.Ordinal));
-                    Run(ExtractLoader(),first==null?null:first.Substring("--conectar=".Length));
+                    Run(ExtractLoader(),first==null?null:first.Substring("--conectar=".Length),restore);
                 }catch(Exception e){Error(e);}
             }
         }
         internal static void Error(Exception e) {
             MessageBox.Show("Não consegui iniciar o Synko. Confira se o Microsoft Edge WebView2 Runtime está instalado e se há espaço na pasta do usuário.\n\n"+e.GetType().Name,"Synko",MessageBoxButtons.OK,MessageBoxIcon.Error);
         }
-        [MethodImpl(MethodImplOptions.NoInlining)]static void Run(string folder,string first) {
+        [MethodImpl(MethodImplOptions.NoInlining)]static void Run(string folder,string first,EventWaitHandle restore) {
             CoreWebView2Environment.SetLoaderDllFolderPath(folder);
-            using(var frame=new Window(first))Application.Run(frame);
+            using(var frame=new Window(first,restore))Application.Run(frame);
         }
     }
 
@@ -106,7 +117,10 @@ namespace Synko {
         WebView2 web;
         LinkClient link;
         bool ready,exiting;
-        public Window(string first){
+        readonly EventWaitHandle restore;
+        Tray tray;
+        public Window(string first,EventWaitHandle restoreEvent){
+            restore=restoreEvent;
             initial=first;
             Text=Files.AppTitle;StartPosition=FormStartPosition.CenterScreen;
             Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath);
@@ -136,7 +150,7 @@ namespace Synko {
                 core.Settings.IsPasswordAutosaveEnabled=false;
                 core.NewWindowRequested+=(sender,e)=>e.Handled=true;
                 core.PermissionRequested+=(sender,e)=>{
-                    bool media=e.PermissionKind==CoreWebView2PermissionKind.Camera||e.PermissionKind==CoreWebView2PermissionKind.Microphone;
+                    bool media=e.PermissionKind==CoreWebView2PermissionKind.Camera;
                     var peer=link==null?null:link.Active;
                     e.State=CoreWebView2PermissionState.Deny;
                     if(media&&e.Uri==AppUri&&ready&&!exiting&&peer!=null&&peer.Connected&&e.IsUserInitiated){
@@ -151,7 +165,7 @@ namespace Synko {
                 core.WebResourceRequested+=(sender,e)=>{
                     bool local=e.ResourceContext==CoreWebView2WebResourceContext.Document&&e.Request.Uri==AppUri;
                     e.Response=local?env.CreateWebResourceResponse(new MemoryStream(page,false),200,"OK",
-                        "Content-Type: text/html; charset=utf-8\r\nCache-Control: no-store\r\nPermissions-Policy: camera=(self), microphone=(self), geolocation=()"):
+                        "Content-Type: text/html; charset=utf-8\r\nCache-Control: no-store\r\nPermissions-Policy: camera=(self), microphone=(), geolocation=()"):
                         env.CreateWebResourceResponse(null,403,"Forbidden","Cache-Control: no-store");
                 };
                 bool loadingLocalPage=true;
@@ -167,18 +181,40 @@ namespace Synko {
                 };
                 core.WebMessageReceived+=Receive;
                 link=new LinkClient(Post);
+                tray=new Tray(this,Files.Root,Icon,restore,SuspendMedia);
+#if SYNKO_UNIVERSAL
+                link.Arrival=ShowArrival;
+                tray.ArrivalOpened=contact=>Post(J.Print(J.Obj("k","notification-open","contact",contact)));
+#endif
                 ThemeFrame(link.Black);
                 core.Navigate(AppUri);
                 link.Start(initial);
             }catch(Exception ex){if(!exiting){Program.Error(ex);Close();}}
         }
         protected override void OnFormClosing(FormClosingEventArgs e){
+            if(ready&&tray!=null&&tray.TryHide(e.CloseReason)){e.Cancel=true;return;}
             base.OnFormClosing(e);if(e.Cancel)return;
-            exiting=true;ready=false;if(link!=null)link.Dispose();
+            exiting=true;ready=false;if(tray!=null)tray.Dispose();if(link!=null)link.Dispose();
+        }
+        void SuspendMedia(){
+#if SYNKO_UNIVERSAL
+            if(link!=null)link.Command(J.Obj("k","dictate","type","suspend"));
+#endif
+            Post(J.Print(J.Obj("k","suspend")));
+        }
+        void ShowTraySetting(){Post(J.Print(J.Obj("k","tray","enabled",tray.Enabled)));}
+        void ShowArrival(string title,string body,string contact){
+            if(exiting||IsDisposed||!IsHandleCreated)return;
+            try{
+                BeginInvoke(new Action(delegate{
+                    if(!exiting&&tray!=null&&!tray.Alert(title,body,contact))
+                        Post(J.Print(J.Obj("k","toast","text","O Windows não conseguiu exibir o aviso do Synko.")));
+                }));
+            }catch(InvalidOperationException){}
         }
         protected override void OnResize(EventArgs e){
             base.OnResize(e);
-            if(ready&&WindowState==FormWindowState.Minimized)Post(J.Print(J.Obj("k","suspend")));
+            if(ready&&WindowState==FormWindowState.Minimized)SuspendMedia();
         }
         void Post(string json){
             if(!ready||exiting||IsDisposed||!IsHandleCreated)return;
@@ -196,10 +232,17 @@ namespace Synko {
                 if(raw==null||raw.Length>2801000)return;
                 var cmd=J.Read(raw);var k=J.Need(cmd,"k",20);
                 if(raw.Length>35000&&k!="capture")return;
-                if(k=="sync")ready=true;
+                if(k=="sync"){ready=true;ShowTraySetting();}
                 if(!ready)return;
                 switch(k){
+                    case "tray":
+                        try{tray.Set(J.Bool(cmd,"enabled"));}
+                        finally{ShowTraySetting();}
+                        break;
 #if SYNKO_UNIVERSAL
+                    case "dictate":
+                        if(J.Get(cmd,"type")!="start"||(Visible&&WindowState!=FormWindowState.Minimized))link.Command(cmd);
+                        break;
                     case "pick":
                         var peer=link.Active;
                         if(peer!=null&&peer.Sid==J.Get(cmd,"sid"))Pick(J.Get(cmd,"type"),peer);
@@ -212,10 +255,28 @@ namespace Synko {
                     case "pref":link.Command(cmd);if(J.Get(cmd,"key")=="color")ThemeFrame(link.Black);break;
                     case "downloads":Directory.CreateDirectory(Files.Inbox);Reveal(null);break;
                     case "wifi":Process.Start(new ProcessStartInfo("ms-settings:network-wifi"){UseShellExecute=true});break;
-                    case "copy":Clipboard.SetText(J.Need(cmd,"text",5000));link.Toast("Texto copiado.");break;
+                    case "copy":{
+                        string id=J.Id(cmd),text=J.Need(cmd,"text",5000);
+                        if(!Visible||text.Length==0||text.IndexOf('\0')>=0)break;
+                        Clipboard.SetText(text,TextDataFormat.UnicodeText);
+                        Post(J.Print(J.Obj("k","copied","id",id)));
+                        break;
+                    }
+                    case "open-link":{
+                        string url=WebLink(J.Need(cmd,"url",8192));
+                        if(Visible&&url!=null)Process.Start(new ProcessStartInfo(url){UseShellExecute=true});
+                        break;
+                    }
                     default:link.Command(cmd);break;
                 }
             }catch{link.Toast("Não consegui abrir esta opção. Confira o acesso no Windows.");}
+        }
+        internal static string WebLink(string text){
+            Uri uri;
+            if(text==null||text.Length>8192||text.Any(c=>c=='\\'||Char.IsWhiteSpace(c)||Char.IsControl(c))||
+                !(text.StartsWith("https://",StringComparison.Ordinal)||text.StartsWith("http://",StringComparison.Ordinal))||
+                !Uri.TryCreate(text,UriKind.Absolute,out uri)||String.IsNullOrEmpty(uri.Host)||uri.UserInfo.Length!=0)return null;
+            return uri.AbsoluteUri;
         }
         void Reveal(string file){
             if(String.IsNullOrEmpty(file)||!Files.LocalPath(file)||!File.Exists(file)){

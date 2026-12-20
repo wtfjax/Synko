@@ -15,10 +15,14 @@ def require(value, name):
         raise ValueError(name)
 
 
-def macho(exe: bytes, minimum: str):
+VOICE_PATH = "@rpath/whisper.framework/whisper"
+MODEL_SHA = "422f1ae452ade6f30a004d7e5c6a43195e4433bc370bf23fac9cc591f01a8898"
+WHISPER_SHA = "64129343da044b08012ad143af5f148281e34581d673fa4045971fc9d0aab9ae"
+
+def macho(exe: bytes, minimum: str, framework=False):
     magic, cpu, sub, typ, count, total, flags, reserved = struct.unpack_from("<8I", exe)
-    require((magic, cpu, typ) == (0xFEEDFACF, 0x0100000C, 2), "expected arm64 Mach-O executable")
-    require(flags & 0x200000 and flags & 1, "requires PIE and resolved imports")
+    require((magic, cpu, typ) == (0xFEEDFACF, 0x0100000C, 6 if framework else 2), "expected arm64 Mach-O")
+    require((framework or flags & 0x200000) and flags & 1, "requires PIE and resolved imports")
     require(count < 600 and total + 32 <= len(exe), "load command bounds")
     cursor = 32
     commands = set()
@@ -34,10 +38,15 @@ def macho(exe: bytes, minimum: str):
             platform, target = struct.unpack_from("<II", part, 8)
             require(platform == 2, "expected iOS device, not a simulator")
             require((target >> 16, target >> 8 & 255) == version[:2], "deployment target mismatch")
+        elif cmd in (0xd, 0x8000001c):
+            path = part[struct.unpack_from("<I", part, 8)[0]:].split(b"\x00", 1)[0].decode("ascii")
+            require((cmd == 0xd and framework and path == VOICE_PATH) or
+                    (cmd == 0x8000001c and not framework and path == "@executable_path/Frameworks"), "unexpected install path "+path)
         elif cmd in (0xc, 0x80000018, 0x8000001f, 0x80000023):
             start = struct.unpack_from("<I", part, 8)[0]
             path = part[start:].split(b"\x00", 1)[0].decode("ascii")
-            require(path.startswith(("/System/Library/Frameworks/", "/usr/lib/")), "unexpected dependency " + path)
+            require(path.startswith(("/System/Library/Frameworks/", "/usr/lib/")) or
+                    (not framework and path == VOICE_PATH), "unexpected dependency " + path)
             require(".." not in path.split("/"), "invalid dylib path")
             dylibs.append(path)
         elif cmd == 0x19:
@@ -50,14 +59,20 @@ def macho(exe: bytes, minimum: str):
             entry = struct.unpack_from("<Q", part, 8)[0]
         cursor += length
     require(cursor == 32 + total, "load command size")
-    require({0x32, 0x80000028, 0xe}.issubset(commands), "missing platform, entry or loader")
     require(0x1d not in commands, "expected unsigned binary")
+    if framework:
+        require({0x32, 0xd}.issubset(commands) and b"_whisper_full" in exe, "invalid recognition framework")
+        return len(dylibs)
+    require({0x32, 0x80000028, 0xe, 0x8000001c}.issubset(commands), "missing platform, entry or loader")
+    require(VOICE_PATH in dylibs, "missing local dictation")
     start, size = segs["__TEXT"]
     require(start + total + 32 <= entry < start + size and entry % 4 == 0, "bad entry point")
     require({"__TEXT", "__DATA", "__LINKEDIT"}.issubset(segs), "incomplete executable")
-    for fw in ["UIKit", "WebKit", "Network", "Security", "AVFAudio", "PhotosUI", "QuickLook"]:
+    for fw in ["UIKit", "WebKit", "Network", "Security", "AVFAudio", "PhotosUI", "QuickLook", "AudioToolbox", "UserNotifications"]:
         require(any(p.endswith("/" + fw) for p in dylibs), "missing " + fw)
-    for name in [b"SynkoController", b"SynkoScene", b"SynkoApp", b"Synko-1|"]:
+    for name in [b"SynkoController", b"SynkoScene", b"SynkoApp", b"Synko-1|",
+                 b"requestAuthorizationWithOptions:completionHandler:", b"addNotificationRequest:withCompletionHandler:",
+                 b"userNotificationCenter:willPresentNotification:withCompletionHandler:"]:
         require(name in exe, "missing app component " + str(name))
     return len(dylibs)
 
@@ -88,6 +103,14 @@ def package(path: Path, source: Path | None = None):
         require(not plistlib.loads(read("PrivacyInfo.xcprivacy"))["NSPrivacyTracking"], "unexpected tracking declaration")
         require(z.getinfo(root + "Synko").external_attr >> 16 & 0o111, "missing executable bit")
         count = macho(read("Synko"), info["MinimumOSVersion"])
+        directory = "Frameworks/whisper.framework/"
+        fw_info = plistlib.loads(read(directory+"Info.plist"))
+        require(fw_info["CFBundleIdentifier"] == "org.ggml.whisper" and fw_info["CFBundleExecutable"]=="whisper", "framework metadata")
+        require(z.getinfo(root+directory+"whisper").external_attr >> 16 & 0o111, "framework permissions")
+        library = read(directory+"whisper")
+        require(hashlib.sha256(library).hexdigest()==WHISPER_SHA, "unexpected framework")
+        macho(library, fw_info['MinimumOSVersion'], True)
+        require(hashlib.sha256(read("ggml-base-q5_1.bin")).hexdigest()==MODEL_SHA, "incorrect dictation model")
         icons = info["CFBundleIcons"]["CFBundlePrimaryIcon"]["CFBundleIconFiles"]
         if root + "Assets.car" not in names:
             require("AppIcon60x60" in icons, "missing app icon")
@@ -104,7 +127,7 @@ def package(path: Path, source: Path | None = None):
         if source:
             require(page == (source / "Generated/Synko.html").read_bytes(), "different packaged interface")
             require(plistlib.loads(read("PrivacyInfo.xcprivacy")) == plistlib.loads((source / "App/PrivacyInfo.xcprivacy").read_bytes()), "privacy manifest mismatch")
-        print(f'IPA {info["CFBundleShortVersionString"]} | arm64 | iOS {info["MinimumOSVersion"]}+ | {count} system libraries | unsigned')
+        print(f'IPA {info["CFBundleShortVersionString"]} | arm64 | iOS {info["MinimumOSVersion"]}+ | {count-1} system libraries + local Whisper | unsigned')
 
 
 def project(ios: Path):
@@ -115,6 +138,8 @@ def project(ios: Path):
         require(ref.attrib["BlueprintIdentifier"] + " /* Synko */ = {" in config, "invalid target identifier")
     for file in list((ios / "App").glob("*.m")):
         require(file.name + " in Sources" in config, "missing native source " + file.name)
+    for name in ("dictate.c", "mac-input.c"):
+        require(name+" in Sources" in config and (ios.parent/"speech"/name).is_file(), "missing "+name)
     for file in ["README.md", "build-core.sh", "package.sh", "Synko.xcconfig", "App/Info.plist", "App/PrivacyInfo.xcprivacy"]:
         require((ios / file).is_file() and Path(file).name in config, "missing " + file)
     for manifest in ["Interface.sha256", "iphoneos/Core.sha256", "iphonesimulator/Core.sha256"]:

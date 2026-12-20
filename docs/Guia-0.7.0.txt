@@ -1,0 +1,56 @@
+SYNKO 0.7.0  /  GUIA RÁPIDO
+
+Instale a atualização nos aparelhos em que quiser usar os novos
+controles. Preserve os dados da versão anterior. O ditado em português
+e as transferências funcionam sem internet. Cada pacote traz cerca de
+60 MB de dados de reconhecimento de fala.
+
+TESTE OS AVISOS
+
+1. Abra o Synko e permita as notificações quando o sistema pedir.
+   Em Ajustes → Notificações, toque em “Testar notificação”. Esse
+   teste avisa só este aparelho e funciona até sem um par conectado.
+
+2. Com os dois aparelhos conectados pelo Synko, envie uma mensagem
+   de um lado e um arquivo do outro. O aviso aparece em quem recebe.
+   O arquivo só gera o aviso quando está conferido e salvo.
+
+3. Para ver o texto ou o nome do arquivo no aviso, ative “Mostrar
+   prévias”. Para silenciar o Synko neste aparelho, desative “Avisar
+   ao receber”. O envio e o recebimento continuam funcionando.
+
+Os avisos são locais. Eles precisam de uma conexão ativa entre os
+aparelhos para avisar sobre novos itens. No Windows, ative “Manter em
+segundo plano” se quiser fechar a janela. No Android, mantenha o Synko
+nos recentes. No iPhone, use o app em primeiro plano, com a tela ativa.
+No Mac e no Linux, mantenha a janela aberta ou minimizada.
+
+ESCOLHA O PACOTE
+
+• Android 10 ou posterior
+  Instale Android.apk sobre a versão anterior desta distribuição.
+  O APK usa o mesmo certificado da versão 0.5.0.
+
+• Windows 10 ou 11 x64
+  Encerre a versão anterior ao terminar os envios. Abra
+  Windows-x64-Setup.exe para instalar ou Windows-x64.exe para usar
+  a versão portátil. A opção de ficar na bandeja está em Ajustes.
+
+• macOS 13 ou posterior
+  Use macOS-Universal.zip em Macs Intel ou Apple Silicon.
+  O aplicativo tem assinatura local, sem notarização da Apple.
+
+• Linux
+  Use Linux-amd64.deb em um PC de 64 bits com Debian ou Ubuntu.
+  Para ARM de 64 bits, use Linux-arm64.deb. Os pacotes .tar.gz
+  trazem os mesmos aplicativos para uso sem instalador.
+
+• iPhone com iOS 17.4 ou posterior
+  O pacote iPhone-sem-assinatura.ipa precisa de assinatura e perfil
+  válidos, inclusive para a biblioteca de ditado incluída. Abrir o
+  IPA por si só não instala o Synko. O projeto inclui instruções em
+  ios/README.md. Mantenha o mesmo identificador e equipe ao atualizar.
+
+A instalação de componentes e a assinatura do iPhone podem exigir
+internet. Abrir uma página externa depende do acesso àquela página.
+Os arquivos que você quer transferir precisam estar no aparelho.

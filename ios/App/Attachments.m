@@ -262,15 +262,6 @@ static NSData *cameraJPEG(UIImage *image) {
         });
         return;
     }
-    if ([key hasPrefix:@"rec-"]) {
-        if (!identifier.length || identifier.length > 16) return;
-        if ([key isEqualToString:@"rec-start"]) [self beginRecording:identifier session:sid];
-        else if ([self.recordID isEqualToString:identifier]) {
-            if ([key isEqualToString:@"rec-stop"]) [self stopRecording];
-            else [self cancelRecording];
-        }
-        return;
-    }
     if (!self.foreground || self.presentedViewController) return;
     if ([key isEqualToString:@"camera"]) [self openCamera:sid];
     else if ([key isEqualToString:@"browse"]) [self choose:@"browse" session:nil];

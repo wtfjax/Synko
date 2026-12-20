@@ -9,6 +9,7 @@
 #import <Security/Security.h>
 #import <Network/Network.h>
 #import <ImageIO/ImageIO.h>
+#import <UserNotifications/UserNotifications.h>
 #import "libSynko.h"
 
 @interface SynkoController : UIViewController <WKNavigationDelegate, WKScriptMessageHandler>
@@ -22,7 +23,8 @@
 @property(nonatomic, copy) NSString *pickerKind;
 @property(nonatomic, strong) NSURL *previewURL;
 @property(nonatomic) BOOL previewScoped;
-@property(nonatomic, strong) AVAudioRecorder *recorder;
+@property(nonatomic) BOOL listening;
+@property(nonatomic, strong) dispatch_queue_t speechQueue;
 @property(nonatomic, copy) NSString *recordID;
 @property(nonatomic) BOOL importing;
 + (instancetype)shared;
@@ -30,6 +32,7 @@
 - (void)deliver:(NSDictionary *)event;
 - (void)toast:(NSString *)message;
 - (void)acceptJSON:(NSString *)json;
+- (void)openNotification:(UNNotificationResponse *)response;
 @end
 
 @interface SynkoController (Attachments) <UIDocumentPickerDelegate, PHPickerViewControllerDelegate,
@@ -38,7 +41,7 @@
 - (void)handleAttachment:(NSDictionary *)command;
 @end
 
-@interface SynkoController (Audio) <AVAudioRecorderDelegate>
+@interface SynkoController (Audio)
 - (void)beginRecording:(NSString *)identifier session:(NSString *)sid;
 - (void)stopRecording;
 - (void)cancelRecording;

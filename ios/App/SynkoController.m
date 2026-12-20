@@ -7,6 +7,13 @@
 @property(nonatomic) BOOL opened;
 @property(nonatomic) BOOL ready;
 @property(nonatomic) BOOL night;
+@property(nonatomic) BOOL alertsKnown;
+@property(nonatomic) BOOL alertsEnabled;
+@property(nonatomic) BOOL previewsEnabled;
+@property(nonatomic) BOOL checkingAlerts;
+@property(nonatomic) BOOL alertsBlocked;
+@property(nonatomic) BOOL stateReady;
+@property(nonatomic, copy) NSString *arrivalContact;
 @end
 
 static void SNReceive(const char *raw) {
@@ -27,6 +34,7 @@ static void SNReceive(const char *raw) {
     [super viewDidLoad];
     self.engineQueue = dispatch_queue_create("local.synko.control", DISPATCH_QUEUE_SERIAL);
     self.fileQueue = dispatch_queue_create("local.synko.import", DISPATCH_QUEUE_SERIAL);
+    self.speechQueue = dispatch_queue_create("local.synko.dictation", DISPATCH_QUEUE_SERIAL);
     self.transfers = [NSMutableSet set];
     self.documents = [NSFileManager.defaultManager URLsForDirectory:NSDocumentDirectory inDomains:NSUserDomainMask].firstObject;
     self.pageURL = [NSBundle.mainBundle URLForResource:@"Synko" withExtension:@"html"];
@@ -83,6 +91,85 @@ static void SNReceive(const char *raw) {
         UIApplication.sharedApplication.idleTimerDisabled = NO;
     }
     [self refreshNetwork];
+    if (enabled) {
+        [self checkAlerts];
+        [self showArrivalContact];
+    }
+}
+- (void)showArrivalContact {
+    if (!self.ready || !self.foreground || !self.stateReady || !self.arrivalContact.length) return;
+    NSString *contact = self.arrivalContact;
+    self.arrivalContact = nil;
+    [self deliver:@{@"k":@"notification-open", @"contact":contact}];
+}
+- (void)openNotification:(UNNotificationResponse *)response {
+    if (![response.actionIdentifier isEqualToString:UNNotificationDefaultActionIdentifier]) return;
+    NSString *identifier = response.notification.request.identifier;
+    // Only the local contact ID can be passed to the interface, never a path or URL.
+    if (identifier.length != 32) return;
+    self.arrivalContact = identifier;
+    [self showArrivalContact];
+}
+- (void)alertStatus:(BOOL)blocked {
+    self.checkingAlerts = NO;
+    self.alertsBlocked = blocked;
+    if (self.ready) [self deliver:@{@"k":@"notification-status", @"blocked":@(blocked)}];
+}
+- (void)checkAlerts {
+    if (!self.ready || !self.foreground || !self.alertsEnabled || self.checkingAlerts) return;
+    self.checkingAlerts = YES;
+    UNUserNotificationCenter *center = UNUserNotificationCenter.currentNotificationCenter;
+    [center getNotificationSettingsWithCompletionHandler:^(UNNotificationSettings *settings) {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            if (!self.foreground || !self.alertsEnabled) { self.checkingAlerts = NO; return; }
+            if (settings.authorizationStatus != UNAuthorizationStatusNotDetermined) {
+                [self alertStatus:settings.authorizationStatus == UNAuthorizationStatusDenied];
+                return;
+            }
+            [center requestAuthorizationWithOptions:UNAuthorizationOptionAlert | UNAuthorizationOptionSound
+                completionHandler:^(BOOL granted, NSError *error) {
+                    dispatch_async(dispatch_get_main_queue(), ^{ [self alertStatus:!granted || error != nil]; });
+                }];
+        });
+    }];
+}
+- (void)applyAlertPreferences:(NSDictionary *)event {
+    BOOL enabled = [event[@"alerts"] boolValue], previews = [event[@"previews"] boolValue];
+    if (!enabled || (self.previewsEnabled && !previews)) {
+        UNUserNotificationCenter *center = UNUserNotificationCenter.currentNotificationCenter;
+        [center removeAllPendingNotificationRequests];
+        [center removeAllDeliveredNotifications];
+    }
+    BOOL changed = !self.alertsKnown || self.alertsEnabled != enabled;
+    self.alertsKnown = YES;
+    self.alertsEnabled = enabled;
+    self.previewsEnabled = previews;
+    if (changed) [self checkAlerts];
+}
+- (void)notifyArrival:(NSDictionary *)event {
+    if (self.alertsKnown && !self.alertsEnabled) return;
+    BOOL test = [event[@"test"] boolValue];
+    if (self.alertsBlocked) {
+        if (test) [self toast:@"Permita os avisos nos ajustes do iPhone."];
+        return;
+    }
+    NSString *key = test ? @"synko-test" : event[@"contact"];
+    if (!test && key.length != 32) return;
+    UNMutableNotificationContent *content = [UNMutableNotificationContent new];
+    content.title = event[@"title"];
+    content.body = event[@"body"];
+    content.sound = UNNotificationSound.defaultSound;
+    content.threadIdentifier = key;
+    UNNotificationRequest *request = [UNNotificationRequest requestWithIdentifier:key content:content trigger:nil];
+    [UNUserNotificationCenter.currentNotificationCenter addNotificationRequest:request
+        withCompletionHandler:^(NSError *error) {
+            if (error) {
+                dispatch_async(dispatch_get_main_queue(), ^{
+                    [self checkAlerts];
+                    if (test) [self toast:@"Confira as notificações do Synko nos ajustes do iPhone."];
+                });
+            }
+        }];
 }
 - (void)theme:(BOOL)night {
     self.night = night;
@@ -119,6 +206,9 @@ static void SNReceive(const char *raw) {
     [self loadPage];
 }
 - (void)loadPage {
+    [self cancelRecording];
+    self.stateReady = NO;
+    self.alertsKnown = NO;
     self.ready = NO;
     if (!self.pageURL) { [self displayFailure]; return; }
     [self.web loadFileURL:self.pageURL allowingReadAccessToURL:self.pageURL];
@@ -163,22 +253,56 @@ static void SNReceive(const char *raw) {
     id data = [NSJSONSerialization JSONObjectWithData:[json dataUsingEncoding:NSUTF8StringEncoding] options:0 error:NULL];
     if (![data isKindOfClass:NSDictionary.class] || ![data[@"k"] isKindOfClass:NSString.class]) return;
     NSString *key = data[@"k"];
-    for (NSString *field in @[@"sid",@"type",@"id",@"value",@"key"]) {
+    for (NSString *field in @[@"sid",@"type",@"id",@"value",@"key",@"text",@"url"]) {
         if (data[field] && ![data[field] isKindOfClass:NSString.class]) return;
     }
     if ([key isEqualToString:@"sync"]) self.ready = YES;
     if (!self.ready) return;
+    if ([key isEqualToString:@"copy"]) {
+        NSString *text = data[@"text"], *item = data[@"id"];
+        if (!self.foreground || item.length != 32 || !text.length || text.length > 5000) return;
+        UIPasteboard.generalPasteboard.string = text;
+        [self deliver:@{@"k":@"copied", @"id":item}];
+        return;
+    }
+    if ([key isEqualToString:@"open-link"]) {
+        NSString *raw = data[@"url"];
+        if (!self.foreground || !raw.length || raw.length > 8192 || [raw containsString:@"\\"] ||
+            !([raw hasPrefix:@"https://"] || [raw hasPrefix:@"http://"])) return;
+        NSURL *url = [NSURL URLWithString:raw];
+        if (!url.host.length || url.user || url.password) return;
+        [UIApplication.sharedApplication openURL:url options:[NSDictionary dictionary] completionHandler:^(BOOL opened) {
+            if (!opened) [self toast:@"Não consegui abrir o link."];
+        }];
+        return;
+    }
     if ([key isEqualToString:@"pref"] && [data[@"key"] isEqualToString:@"color"]) {
         [self theme:[data[@"value"] isEqualToString:@"night"]];
     }
-    if ([@[@"pick",@"camera",@"rec-start",@"rec-stop",@"rec-cancel"] containsObject:key] &&
+    if ([key isEqualToString:@"capture"] && ![data[@"type"] isEqualToString:@"photo"]) return;
+    if ([key isEqualToString:@"dictate"]) {
+        NSString *identifier = data[@"id"], *action = data[@"type"];
+        if (!identifier.length || identifier.length > 48) return;
+        if ([action isEqualToString:@"cancel"] && [self.recordID isEqualToString:identifier]) {
+            [self cancelRecording]; return;
+        }
+        if (!self.foreground || !self.sessionID.length || ![data[@"sid"] isEqualToString:self.sessionID]) return;
+        if ([action isEqualToString:@"start"] && !self.presentedViewController)
+            [self beginRecording:identifier session:self.sessionID];
+        else if ([action isEqualToString:@"stop"] && [self.recordID isEqualToString:identifier])
+            [self stopRecording];
+        return;
+    }
+    if ([@[@"pick",@"camera"] containsObject:key] &&
         (!self.foreground || !self.sessionID.length || ![data[@"sid"] isEqualToString:self.sessionID])) return;
-    if ([key isEqualToString:@"local-settings"]) {
-        if (self.foreground) [UIApplication.sharedApplication openURL:[NSURL URLWithString:UIApplicationOpenSettingsURLString]
+    if ([key isEqualToString:@"local-settings"] || [key isEqualToString:@"notification-settings"]) {
+        NSString *url = [key isEqualToString:@"notification-settings"] ?
+            UIApplicationOpenNotificationSettingsURLString : UIApplicationOpenSettingsURLString;
+        if (self.foreground) [UIApplication.sharedApplication openURL:[NSURL URLWithString:url]
             options:[NSDictionary dictionary] completionHandler:nil];
         return;
     }
-    if ([@[@"pick",@"camera",@"view",@"image",@"browse",@"share",@"rec-start",@"rec-stop",@"rec-cancel"] containsObject:key]) {
+    if ([@[@"pick",@"camera",@"view",@"image",@"browse",@"share"] containsObject:key]) {
         [self handleAttachment:data];
         return;
     }
@@ -193,10 +317,14 @@ static void SNReceive(const char *raw) {
     else [self.transfers removeObject:identifier];
 }
 - (void)acceptJSON:(NSString *)json {
-    if (!self.ready) return;
     NSDictionary *event = [NSJSONSerialization JSONObjectWithData:[json dataUsingEncoding:NSUTF8StringEncoding] options:0 error:NULL];
     NSString *kind = event[@"k"];
-    if ([kind isEqualToString:@"prefs"]) [self theme:[event[@"color"] isEqualToString:@"night"]];
+    if ([kind isEqualToString:@"arrival"]) { [self notifyArrival:event]; return; }
+    if (!self.ready) return;
+    if ([kind isEqualToString:@"prefs"]) {
+        [self theme:[event[@"color"] isEqualToString:@"night"]];
+        [self applyAlertPreferences:event];
+    }
     if ([kind isEqualToString:@"state"]) {
         if (self.sessionID.length && ![self.sessionID isEqualToString:event[@"sid"]]) {
             [self cancelRecording];
@@ -213,6 +341,10 @@ static void SNReceive(const char *raw) {
     // No JS code contains a message or filename. The bridge passes arguments as data.
     [self.web callAsyncJavaScript:@"window.synkoReceive(JSON.parse(payload))" arguments:@{@"payload":json}
         inFrame:nil inContentWorld:WKContentWorld.pageWorld completionHandler:nil];
+    if ([kind isEqualToString:@"state"]) {
+        self.stateReady = YES;
+        [self showArrivalContact];
+    }
 }
 - (void)deliver:(NSDictionary *)event {
     NSData *data = [NSJSONSerialization dataWithJSONObject:event options:0 error:NULL];

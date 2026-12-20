@@ -8,13 +8,25 @@ import (
 	"os/exec"
 	"path/filepath"
 	"sync"
+	"syscall"
 
 	"synko.local/iphone/link"
 )
 
+// LinkClient has already selected and extracted the compatible build.
+func fastSpeechCPU() bool { return false }
+
 // Only the native launcher can make a selection. WebView2 sends op=cmd
 // envelopes that do not cross the native file chooser boundary.
 func pick(_ *app, _ command) {}
+
+func configureSpeech(cmd *exec.Cmd) {
+	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: 0x08000000} // CREATE_NO_WINDOW
+}
+
+// The WinForms host owns clipboard and browser gestures.
+func copyText(_ string) bool    { return false }
+func openLink(_ *app, _ string) {}
 func reveal(a *app, file string) {
 	if file == "" {
 		return
@@ -34,6 +46,7 @@ func runNative() error {
 	}
 	var setup struct {
 		Op, Root, Docs string
+		Voice, Model   string
 		Key            []byte
 		Profiles       []link.WindowsProfile
 		Test           bool
@@ -56,6 +69,7 @@ func runNative() error {
 		return err
 	}
 	defer a.close()
+	a.speech.binary, a.speech.modelDir = setup.Voice, setup.Model
 	a.emit(map[string]string{"k": "started", "version": version})
 	for in.Scan() {
 		var c struct {

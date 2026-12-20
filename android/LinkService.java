@@ -45,6 +45,7 @@ public final class LinkService extends Service {
     WifiManager.MulticastLock wifiLock;
     PowerManager.WakeLock wake;
     SharedPreferences prefs;
+    LocalAlerts alerts;
     DirectGroup direct;
     DirectPassword password;
     static final String CHANNEL="synko_conexoes";
@@ -62,6 +63,7 @@ public final class LinkService extends Service {
         NotificationManager nm=getSystemService(NotificationManager.class);
         nm.createNotificationChannel(new NotificationChannel(CHANNEL,"Conexão local",NotificationManager.IMPORTANCE_LOW));
         startForeground(802,notification(),ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE);
+        alerts=new LocalAlerts(this);
         password=new DirectPassword(prefs);direct=new DirectGroup(this);
         wake=getSystemService(PowerManager.class).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK,"Synko:Transfers");
         wake.setReferenceCounted(false);
@@ -325,6 +327,7 @@ public final class LinkService extends Service {
         synchronized(book){
             String id=m.optString("id");
             if(!validId(id))return;
+            boolean fresh=!messages.containsKey(id);
             messages.put(id,m);
             if(uri!=null)locations.put(id,uri);
             while(messages.size()>150){
@@ -335,6 +338,17 @@ public final class LinkService extends Service {
             }
             event(obj("k","item","item",m));
             if(persist)save();
+            // Text arrives once. Files arrive through update(), which only
+            // accepts a busy item, after the verified file has been published.
+            if(persist&&alerts.enabled()&&(fresh||uri!=null)){
+                final boolean preview=alerts.previews();
+                final Arrival a=Arrival.received(peers.slot,prefs.getString("peer","Synko"),
+                    m.optString("kind"),m.optString("name"),m.optString("saved"),
+                    m.optString("s"),m.optBoolean("out",true),preview);
+                if(a!=null)main.post(()->{
+                    if(!preview||alerts.previews())alerts.show(a);
+                });
+            }
         }
     }
     void update(String id,String status,long loaded,long rate,String hash,Uri location,String actualName){

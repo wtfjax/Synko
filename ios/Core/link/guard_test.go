@@ -237,6 +237,13 @@ func TestCancelPauseAndIntegrity(t *testing.T) {
 		if (d.Location(id) != "") != (scenario == "done") {
 			t.Fatal("invalid publication", scenario)
 		}
+		want := 0
+		if scenario == "done" {
+			want = 1
+		}
+		if got := arrivals(d); len(got) != want {
+			t.Fatalf("%s: unexpected notices %v", scenario, got)
+		}
 		entries, _ := os.ReadDir(d.staging)
 		if len(entries) > 0 {
 			t.Fatal("partial left behind", entries)

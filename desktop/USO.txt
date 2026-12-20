@@ -1,4 +1,4 @@
-Synko 0.5.0
+Synko 0.7.0
 Mensagens e arquivos na rede local
 
 COMO CONECTAR
@@ -27,6 +27,64 @@ COMO CONECTAR
    Antes de fechar o Synko, espere a transferência terminar. No iPhone,
    mantenha o aplicativo aberto e a tela desbloqueada.
 
+NOTIFICAÇÕES SEM INTERNET
+
+O aviso aparece no aparelho que recebeu o item. Ele mostra o nome do
+aparelho de origem e “Nova mensagem” ou “Arquivo recebido”. O envio,
+a abertura do histórico e as transferências incompletas não geram
+esses avisos. Uma pasta enviada como ZIP gera um aviso pelo arquivo.
+
+Em Ajustes → Notificações, use “Testar notificação” em cada aparelho.
+O botão envia um aviso local, sem escrever nada na conversa. Por
+padrão, “Avisar ao receber” está ligado e “Mostrar prévias” está
+desligado. Ligue as prévias apenas se quiser que o sistema possa
+mostrar o texto e o nome do arquivo, inclusive em telas visíveis a
+outras pessoas. Um toque no aviso tenta abrir a conversa ativa.
+
+Sem aviso? Confira as permissões do Synko, os banners, o som e o modo
+Não Perturbe no sistema. Alguns sistemas agrupam avisos sucessivos.
+O Synko não usa servidores externos para despertar aparelhos.
+
+• Android. Permita o canal “Mensagens e arquivos”. O indicador de
+  conexão local é separado. Remover o Synko dos recentes encerra
+  a conexão. A economia de bateria também pode interrompê-la.
+• iPhone. Autorize as notificações e a rede local. Ao deixar o app
+  em segundo plano, o Synko pausa a conexão. Volte a ele para receber.
+• Windows. Minimize a janela ou ative a opção de segundo plano para
+  continuar recebendo ao fechar pelo X.
+• Mac e Linux. Mantenha o programa aberto ou minimizado. No Linux, os
+  banners dependem de um serviço de notificações da sessão gráfica.
+
+NA CONVERSA
+
+O ícone de duas folhas abaixo do balão copia a mensagem inteira.
+Em um anexo, copia o nome exibido. O sinal de confirmação aparece
+no mesmo lugar. Toque em um endereço sublinhado para abri-lo no
+navegador do sistema. O Synko não carrega os links sozinho.
+
+Toque no microfone, fale em português e toque no quadrado para
+concluir. A fala vira texto editável. Só o botão de enviar ou Enter
+envia a mensagem. Para cancelar, toque no X junto ao microfone.
+Durante a transcrição, toque no círculo em movimento para cancelar.
+O limite é de um minuto por vez. Você pode ditar mais de uma vez
+na mesma mensagem. Para enviar um áudio pronto, use + e Áudio.
+
+O ditado funciona sem internet. A primeira vez pode exigir permissão
+para o microfone. O sistema pode exibir um indicador de privacidade.
+O Synko processa a fala em memória e não cria um arquivo de áudio.
+Confira nomes e números antes de enviar. Se o ditado demorar, use
+frases curtas e mantenha a conversa aberta até o texto aparecer.
+
+NO WINDOWS
+
+Em Ajustes, na seção Windows, ative “Manter em segundo plano”.
+Feche a janela pelo X. A conexão e as transferências continuam.
+O microfone é desligado ao ocultar a janela. Para voltar, clique no
+ícone do Synko junto ao relógio. Ele pode ficar dentro da seta para
+cima. O botão direito mostra “Abrir o Synko” e “Sair do Synko”.
+A opção começa desligada e fica salva. Ela não configura o Synko
+para iniciar com o Windows. Suspender o PC pode interromper a rede.
+
 VÍNCULOS E ARQUIVOS
 
 O Synko mantém uma conexão ativa por vez e guarda as últimas 150
@@ -53,9 +111,11 @@ as proteções do sistema. O código-fonte permite recompilar no Mac.
 Linux • Debian 12 ou posterior, Ubuntu 24.04 ou posterior e compatíveis.
 Use amd64 para PCs Intel e AMD de 64 bits. Use arm64 para ARM de 64 bits.
 Abra o .deb no instalador de aplicativos da distribuição. Se preferir o
-.tar.gz, extraia-o e execute synko na pasta Synko. É preciso ter sessão
-gráfica, GTK 3, WebKitGTK 4.1, glibc e xdg-utils. Ao instalar, o sistema
-pode precisar de internet para obter componentes ausentes.
+.tar.gz, extraia a pasta inteira e execute synko dentro dela. Mantenha
+os arquivos de ditado junto ao programa. É preciso ter sessão gráfica,
+GTK 3, WebKitGTK 4.1, glibc e xdg-utils. O ditado usa um microfone
+acessível por PulseAudio ou ALSA. A instalação de dependências ausentes
+pode precisar de internet.
 
 Windows • Windows 10 ou 11 x64, .NET Framework 4.8 e Microsoft WebView2.
 Feche o Synko antigo antes de usar o novo “Synko Universal”. A primeira

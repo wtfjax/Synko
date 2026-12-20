@@ -23,7 +23,8 @@ for (const ios of [true,false]) {
       nodes.set(key,{innerHTML:'',textContent:'',value:'',open:false,hidden:key==='.searchChat',dataset:{},scrollTop:0,
         style:{setProperty(k,v){this[k]=v}},classList:{add(v){classes.add(v)},remove(v){classes.delete(v)},
         toggle(v,yes){if(yes)classes.add(v);else classes.delete(v)},contains(v){return classes.has(v)}},
-        focus(){},blur(){},select(){},querySelectorAll(){return []},querySelector:node,setAttribute(){},removeAttribute(){},
+        focus(){},blur(){},select(){},setSelectionRange(start,end){this.selectionStart=start;this.selectionEnd=end},
+        querySelectorAll(){return []},querySelector:node,setAttribute(){},removeAttribute(){},
         replaceChildren(){this.innerHTML=''},showModal(){this.open=true},close(){this.open=false}});
     }
     return nodes.get(key);
@@ -91,27 +92,73 @@ for (const ios of [true,false]) {
     act('downloads');assert.match(draw(),/Explorar arquivos/);
     act('browse');assert.equal(events.pop().k,'browse');
     act('camera');last({k:'camera',sid});
-    // Even a WebKit version that advertises WebM must use the app's microphone permission.
-    env.MediaRecorder=win.MediaRecorder={isTypeSupported:()=>true};
-    env.navigator.mediaDevices={getUserMedia(){throw Error('Web capture requested')}};
-    act('mic');const start=events.pop();assert.equal(start.k,'rec-start');assert.equal(start.sid,sid);
-    send({k:'nativeVoice',id:start.id,phase:'live'});act('stop-voice');last({k:'rec-stop',sid,id:start.id});
-    send({k:'nativeVoice',id:start.id,phase:'ready',seconds:1,data:Buffer.alloc(64).toString('base64')});
-    assert.equal(test('recording.blob.type'),'audio/mp4');act('discard');
     send({k:'nativePhoto',sid:'invalid',data:Buffer.alloc(64).toString('base64')});assert.equal(test('videoSession'),null);
+  }else act('close');
+  // The microphone requests native dictation, even when web audio is available.
+  env.MediaRecorder=win.MediaRecorder={isTypeSupported:()=>true};
+  env.navigator.mediaDevices={getUserMedia(){throw Error('Web capture requested')}};
+  assert.doesNotMatch(raw,/Abrindo microfone|Gravando|rec-start|nativeVoice/i);
+  const field=node('#message'), mic=node('.micBtn');
+  field.maxLength=5000;
+  field.value='Oi, hoje';field.setSelectionRange(3,3);
+  const before=events.length;
+  const startDictation=()=>{
+    act('mic');
+    const request=events.pop();
+    assert.ok(request?.id);
+    assert.deepEqual(request,command({k:'dictate',type:'start',id:request.id}));
+    send({k:'dictation',id:request.id,phase:'live'});
+    assert.equal(mic.dataset.phase,'live');
+    assert.equal(node('.composerTools .sendBtn').disabled,true);
+    return request.id;
+  };
+  const take=startDictation();
+  act('send');assert.equal(field.value,'Oi, hoje');
+  act('mic');last(command({k:'dictate',type:'stop',id:take}));
+  send({k:'dictation',id:take,phase:'working'});
+  assert.equal(mic.dataset.phase,'working');
+  send({k:'dictation',id:take,phase:'text',text:' tudo bem '});
+  assert.equal(mic.dataset.phase,'idle');
+  assert.equal(field.value,'Oi, tudo bem hoje');
+  assert.equal(field.selectionEnd,'Oi, tudo bem'.length);
+  assert.equal(node('.sendBtn').disabled,false);
+  for(const reason of ['cancel-mic','suspend']){
+    const cancelled=startDictation();
+    if(reason==='suspend')send({k:reason});else act(reason);
+    last(command({k:'dictate',type:'cancel',id:cancelled}));
+    send({k:'dictation',id:cancelled,phase:'text',text:'ignorar'});
+    assert.equal(mic.dataset.phase,'idle');
+    assert.equal(field.value,'Oi, tudo bem hoje');
   }
+  assert.equal(events.length,before,'O ditado não deve enviar texto nem áudio automaticamente');
+  field.value+='?';act('send');last(command({k:'text',text:'Oi, tudo bem hoje?'}));
+  act('copy:'+id);last(command({k:'copy',id,text:voice.name}));
   for(const k of ['pause','resume','cancel']){act(k+':'+id);last(command({k,id}))}
   act('settings');act('color:night');last(command({k:'pref',key:'color',value:'night'}));
   assert.equal(node('html').dataset.theme,'night');act('motion');last(command({k:'pref',key:'motion',value:'off'}));
-  act('about');assert.match(draw(),/Synko 0\.5/);
+  assert.match(draw(),/Notificações/);
+  act('notifications');assert.match(draw(),/Testar notificação/);
+  assert.equal(test('alerts&&!alertPreviews'),true);
+  act('notification-test');last(command({k:'notification-test'}));
+  act('previews');last(command({k:'pref',key:'previews',value:'on'}));
+  act('alerts');last(command({k:'pref',key:'alerts',value:'off'}));assert.doesNotMatch(draw(),/Testar notificação/);
+  act('notification-test');assert.equal(events.length,0);
+  act('alerts');last(command({k:'pref',key:'alerts',value:'on'}));
+  send({k:'notification-status',blocked:true});assert.match(draw(),/Permita as notificações/);
+  if(ios){act('notification-settings');last(command({k:'notification-settings'}));}
+  send({k:'notification-status',blocked:false});assert.match(draw(),/Testar notificação/);
+  send({k:'notification-open',contact:'b'.repeat(32)});assert.equal(test('sheet'),"notifications");
+  send({k:'notification-open',contact:state.contact});assert.equal(test('opened&&!dialog.open'),true);
+  assert.equal(events.length,0);
+  act('about');assert.match(draw(),/Synko 0\.7\.0/);
   act('licenses');
   assert.ok(test('ASSETS.licenses').includes(read('LICENSE','utf8').trim()),'Licença do Synko ausente');
   assert.match(draw(),/MIT License/);
-  for (const name of ['Lucide','Manrope','WebView2','Go']) assert.ok(draw().includes(name),name);
+  for (const name of ['Lucide','Manrope','WebView2','Go','Whisper','whisper.cpp','miniaudio']) assert.ok(draw().includes(name),name);
   for(const n of nodes.values())for(const match of n.innerHTML.matchAll(/href="#i-([^"]+)"/g)){
     assert.ok(icons.has(match[1]),'Ícone ausente '+match[1]);
   }
   send({...state,state:'off',known:true,sid:''});
   node('#message').value='off';const count=events.length;act('send');assert.equal(events.length,count);
-  console.log('OK',ios?'iPhone':'Windows Universal','• interface, vínculo, texto, voz, anexos, ajustes, arquivos e ações fora da sessão.');
+  console.log('OK',ios?'iPhone':'Windows Universal','• interface, vínculo, texto, ditado, cópia, anexos, ajustes, arquivos e ações fora da sessão.');
 }

@@ -6,6 +6,8 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		A4F61B4E5B0D20500000006B /* dictate.c in Sources */ = {isa = PBXBuildFile; fileRef = A4F61B4E5B0D2050000000D5 /* dictate.c */; };
+		A4F61B4E5B0D20500000006C /* mac-input.c in Sources */ = {isa = PBXBuildFile; fileRef = A4F61B4E5B0D2050000000D6 /* mac-input.c */; };
 		A4F61B4E5B0D205000000064 /* main.m in Sources */ = {isa = PBXBuildFile; fileRef = A4F61B4E5B0D2050000000C8 /* main.m */; };
 		A4F61B4E5B0D205000000065 /* SynkoController.m in Sources */ = {isa = PBXBuildFile; fileRef = A4F61B4E5B0D2050000000C9 /* SynkoController.m */; };
 		A4F61B4E5B0D205000000066 /* Private.m in Sources */ = {isa = PBXBuildFile; fileRef = A4F61B4E5B0D2050000000CA /* Private.m */; };
@@ -16,6 +18,8 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
+		A4F61B4E5B0D2050000000D5 /* dictate.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = "../speech/dictate.c"; sourceTree = SOURCE_ROOT; };
+		A4F61B4E5B0D2050000000D6 /* mac-input.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = "../speech/mac-input.c"; sourceTree = SOURCE_ROOT; };
 		A4F61B4E5B0D205000000003 /* Synko.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Synko.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		A4F61B4E5B0D2050000000C8 /* main.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = main.m; sourceTree = "<group>"; };
 		A4F61B4E5B0D2050000000C9 /* SynkoController.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = SynkoController.m; sourceTree = "<group>"; };
@@ -46,6 +50,8 @@
 			isa = PBXGroup;
 			children = (
 				A4F61B4E5B0D205000000005 /* App */,
+				A4F61B4E5B0D2050000000D5 /* dictate.c */,
+				A4F61B4E5B0D2050000000D6 /* mac-input.c */,
 				A4F61B4E5B0D2050000000D1 /* Synko.xcconfig */,
 				A4F61B4E5B0D2050000000D2 /* build-core.sh */,
 				A4F61B4E5B0D2050000000D3 /* package.sh */,
@@ -148,6 +154,9 @@
 				"$(DERIVED_FILE_DIR)/Go/libSynko.h",
 				"$(DERIVED_FILE_DIR)/Go/libSynko.a",
 				"$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/Synko.html",
+				"$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/ggml-base-q5_1.bin",
+				"$(DERIVED_FILE_DIR)/Go/whisper.framework/whisper",
+				"$(TARGET_BUILD_DIR)/$(FRAMEWORKS_FOLDER_PATH)/whisper.framework/whisper",
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/bash;
@@ -166,6 +175,8 @@
 				A4F61B4E5B0D205000000066 /* Private.m in Sources */,
 				A4F61B4E5B0D205000000067 /* Attachments.m in Sources */,
 				A4F61B4E5B0D205000000068 /* Audio.m in Sources */,
+				A4F61B4E5B0D20500000006B /* dictate.c in Sources */,
+				A4F61B4E5B0D20500000006C /* mac-input.c in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

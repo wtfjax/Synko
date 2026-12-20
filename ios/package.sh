@@ -9,6 +9,7 @@ xcodebuild -project Synko.xcodeproj -scheme Synko -configuration Release \
 app="$out/Build/Products/Release-iphoneos/Synko.app"
 plutil -lint "$app/Info.plist" "$app/PrivacyInfo.xcprivacy"
 test -s "$app/Synko.html" && test -x "$app/Synko"
+test -s "$app/ggml-base-q5_1.bin" && test -x "$app/Frameworks/whisper.framework/whisper"
 stage="$(mktemp -d "$out/Stage.XXXXXX")"
 mkdir -p "$stage/Payload"
 ditto "$app" "$stage/Payload/Synko.app"

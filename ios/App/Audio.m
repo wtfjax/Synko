@@ -1,12 +1,24 @@
 #import "Synko.h"
-#include <math.h>
+#include "dictate.h"
+#include <stdatomic.h>
+#include <string.h>
 
-// AVAudioRecorder enforces the two-minute limit independently of WebKit.
-@implementation SynkoController (Audio)
-- (NSURL *)draftAudio {
-    NSURL *base = [NSFileManager.defaultManager URLsForDirectory:NSApplicationSupportDirectory inDomains:NSUserDomainMask].firstObject;
-    return [base URLByAppendingPathComponent:@"Synko/Draft.m4a"];
+// AudioQueue has one callback writer. Stop/dispose finishes before the main
+// queue reads the samples. Only an editable string returns to WebKit.
+static int16_t samples[SYNKO_FRAMES];
+static _Atomic size_t written;
+static _Atomic uint64_t generation;
+void input_receive(const int16_t *data, size_t frames) {
+    size_t at = atomic_load(&written);
+    if (frames > SYNKO_FRAMES-at) frames = SYNKO_FRAMES-at;
+    memcpy(samples+at, data, frames*sizeof(*samples));
+    atomic_store(&written, at+frames);
 }
+static bool cancelled(void *token) {
+    return atomic_load(&generation) != *(uint64_t *)token;
+}
+
+@implementation SynkoController (Audio)
 - (void)resetAudio {
     AVAudioSession *session = AVAudioSession.sharedInstance;
     [session setActive:NO withOptions:AVAudioSessionSetActiveOptionNotifyOthersOnDeactivation error:NULL];
@@ -14,74 +26,75 @@
 }
 - (void)cancelRecording {
     self.recordID = nil;
-    AVAudioRecorder *recorder = self.recorder;
-    if (!recorder) return;
-    self.recorder = nil;
-    recorder.delegate = nil;
-    [recorder stop];
-    [self resetAudio];
-    [NSFileManager.defaultManager removeItemAtURL:recorder.url error:NULL];
+    atomic_fetch_add(&generation, 1);
+    if (self.listening) {
+        self.listening = NO;
+        input_close();
+        [self resetAudio];
+        memset(samples, 0, sizeof(samples));
+    }
 }
-- (void)voiceFailed:(BOOL)denied {
+- (void)dictationFailure:(NSString *)reason {
     NSString *identifier = self.recordID;
     [self cancelRecording];
-    if (identifier) [self deliver:@{@"k":@"nativeVoice",@"id":identifier,@"phase":@"failed",@"denied":@(denied)}];
+    if (identifier) [self deliver:@{@"k":@"dictation", @"id":identifier, @"phase":@"failed", @"error":reason}];
 }
 - (void)beginRecording:(NSString *)identifier session:(NSString *)sid {
     [self cancelRecording];
     self.recordID = identifier;
+    uint64_t token = atomic_load(&generation);
     [AVAudioApplication requestRecordPermissionWithCompletionHandler:^(BOOL allowed) {
         dispatch_async(dispatch_get_main_queue(), ^{
-            if (![self.recordID isEqualToString:identifier] || !self.foreground || ![self.sessionID isEqualToString:sid]) return;
-            if (!allowed) { [self voiceFailed:YES]; return; }
+            if (token != atomic_load(&generation) || !self.foreground || ![self.sessionID isEqualToString:sid]) return;
+            if (!allowed) { [self dictationFailure:@"denied"]; return; }
             AVAudioSession *session = AVAudioSession.sharedInstance;
-            if (![session setCategory:AVAudioSessionCategoryRecord error:NULL] || ![session setActive:YES error:NULL]) {
-                [self resetAudio]; [self voiceFailed:NO]; return;
+            atomic_store(&written, 0);
+            if (![session setCategory:AVAudioSessionCategoryRecord error:NULL] ||
+                ![session setActive:YES error:NULL] || !input_open()) {
+                [self resetAudio]; [self dictationFailure:@"microphone"]; return;
             }
-            NSDictionary *settings = @{AVFormatIDKey:@(kAudioFormatMPEG4AAC), AVSampleRateKey:@44100,
-                AVNumberOfChannelsKey:@1, AVEncoderBitRateKey:@64000};
-            NSURL *url = self.draftAudio;
-            [NSFileManager.defaultManager removeItemAtURL:url error:NULL];
-            AVAudioRecorder *recorder = [[AVAudioRecorder alloc] initWithURL:url settings:settings error:NULL];
-            if (!recorder) { [self resetAudio]; [self voiceFailed:NO]; return; }
-            self.recorder = recorder;
-            recorder.delegate = self;
-            if (![recorder recordForDuration:120.0]) { [self voiceFailed:NO]; return; }
-            [self deliver:@{@"k":@"nativeVoice",@"id":identifier,@"phase":@"live"}];
+            self.listening = YES;
+            [self deliver:@{@"k":@"dictation", @"id":identifier, @"phase":@"live"}];
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, SYNKO_SECONDS * (int64_t)NSEC_PER_SEC),
+                           dispatch_get_main_queue(), ^{
+                if (token == atomic_load(&generation) && self.listening) [self stopRecording];
+            });
         });
     }];
 }
-- (void)finishVoiceAt:(NSTimeInterval)duration {
-    AVAudioRecorder *recorder = self.recorder;
-    NSString *identifier = self.recordID;
-    if (!identifier || !recorder) return;
-    recorder.delegate = nil;
-    [recorder stop];
-    self.recorder = nil;
-    [self resetAudio];
-    NSData *data = [NSData dataWithContentsOfURL:recorder.url];
-    [NSFileManager.defaultManager removeItemAtURL:recorder.url error:NULL];
-    if (duration < .3 || data.length < 32 || data.length > 2*1024*1024) {
-        [self voiceFailed:NO]; return;
-    }
-    self.recordID = nil;
-    NSInteger seconds = (NSInteger)fmin(120, fmax(1, round(duration)));
-    [self deliver:@{@"k":@"nativeVoice",@"phase":@"ready",@"id":identifier,
-        @"data":[data base64EncodedStringWithOptions:0],@"seconds":@(seconds)}];
-}
 - (void)stopRecording {
-    [self finishVoiceAt:self.recorder.currentTime];
-}
-- (void)audioRecorderDidFinishRecording:(AVAudioRecorder *)recorder successfully:(BOOL)flag {
-    dispatch_async(dispatch_get_main_queue(), ^{
-        if (self.recorder != recorder) return;
-        if (flag) [self finishVoiceAt:120];
-        else [self voiceFailed:NO];
-    });
-}
-- (void)audioRecorderEncodeErrorDidOccur:(AVAudioRecorder *)recorder error:(NSError *)error {
-    dispatch_async(dispatch_get_main_queue(), ^{
-        if (self.recorder == recorder) [self voiceFailed:NO];
+    if (!self.listening || !self.recordID) return;
+    self.listening = NO;
+    input_close();
+    [self resetAudio];
+    uint64_t token = atomic_load(&generation);
+    NSString *identifier = self.recordID, *sid = self.sessionID;
+    size_t count = atomic_load(&written);
+    NSMutableData *pcm = [NSMutableData dataWithLength:count*sizeof(*samples)];
+    if (count && pcm) memcpy(pcm.mutableBytes, samples, pcm.length);
+    memset(samples, 0, sizeof(samples));
+    if (!pcm || count<SYNKO_RATE/5) { [self dictationFailure:@"empty"]; return; }
+
+    [self deliver:@{@"k":@"dictation", @"id":identifier, @"phase":@"working"}];
+    NSURL *model = [NSBundle.mainBundle URLForResource:@"ggml-base-q5_1" withExtension:@"bin"];
+    dispatch_async(self.speechQueue, ^{
+        @autoreleasepool {
+            uint64_t job = token;
+            char text[SYNKO_TEXT] = {0};
+            int status = model ? synko_dictate(pcm.bytes, count, model.path.UTF8String,
+                NULL, 0, text, cancelled, &job) : SYNKO_ENGINE;
+            memset(pcm.mutableBytes, 0, pcm.length);
+            NSString *words = status == SYNKO_OK ? [NSString stringWithUTF8String:text] : nil;
+            dispatch_async(dispatch_get_main_queue(), ^{
+                if (token != atomic_load(&generation) || !self.foreground || ![sid isEqualToString:self.sessionID]) return;
+                if (!words.length) {
+                    [self dictationFailure:status==SYNKO_SILENCE ? @"empty" : status==SYNKO_LIMIT ? @"limit" : @"model"];
+                    return;
+                }
+                self.recordID = nil;
+                [self deliver:@{@"k":@"dictation", @"phase":@"text", @"id":identifier, @"text":words}];
+            });
+        }
     });
 }
 @end

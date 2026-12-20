@@ -54,12 +54,22 @@ func TestPlatformMatrix(t *testing.T) {
 					if !found {
 						t.Fatal("no received copy")
 					}
+					in := arrivals(other)
+					if len(in) != 2 || in[0]["body"] != "Nova mensagem" || in[1]["body"] != "Arquivo recebido" ||
+						in[0]["contact"] != other.Slot || in[1]["contact"] != other.Slot {
+						t.Fatalf("unexpected arrival events %v", in)
+					}
 				}
 				a.post(object{"k": "disconnect"})
 				until(t, "closed", func() bool { return a.idle() && b.idle() })
 				connectPair(t, a, b, false)
 				b.send("reconexão")
 				until(t, "reconnected", func() bool { return a.has("reconexão", "done", false) })
+				a.post(object{"k": "sync"})
+				b.post(object{"k": "sync"})
+				if len(arrivals(a)) != 3 || len(arrivals(b)) != 2 {
+					t.Fatal("lost or repeated arrival after reconnect")
+				}
 			})
 		}
 	}
@@ -93,6 +103,8 @@ func TestSwitchAndRestart(t *testing.T) {
 	_, _, list := a.snapshot()
 	file := list[1].ID
 	first := a.Slot
+	a.post(object{"k": "pref", "key": "alerts", "value": "off"})
+	a.post(object{"k": "pref", "key": "previews", "value": "on"})
 	a.post(object{"k": "switch", "key": first})
 	if a.Slot == first || len(a.Others) != 1 || len(a.Log) != 0 || a.Location(file) != "" || a.Paired.Token != "" {
 		t.Fatal("slot isolation")
@@ -109,10 +121,16 @@ func TestSwitchAndRestart(t *testing.T) {
 	a.SetNetwork(false, "")
 	until(t, "other disconnected", c.idle)
 	a = create()
+	if !a.Muted || !a.Previews {
+		t.Fatal("device alert settings lost after restart")
+	}
 	if a.Slot != second || len(a.Others) != 1 || !a.has("lembrança do iPhone", "done", false) || a.has("segredo do Linux", "done", true) {
 		t.Fatal("lost history on restart")
 	}
 	a.post(object{"k": "switch", "id": first, "key": second})
+	if !a.Muted || !a.Previews {
+		t.Fatal("device alert settings changed with the active contact")
+	}
 	if a.Slot != first || a.Location(file) == "" || a.has("lembrança do iPhone", "done", false) || !a.has("segredo do Linux", "done", true) {
 		t.Fatal("wrong conversation")
 	}

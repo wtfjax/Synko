@@ -97,7 +97,7 @@ function universalAct(a,value){
   }
   if(a==='switch'||a==='switch-ok'){
     if(items.some(active)){toast('Termine ou cancele a transferência antes de trocar de aparelho.');return true;}
-    if(recording||delivery){toast('Envie ou descarte a gravação antes de trocar de aparelho.');return true;}
+    if(delivery){toast('Aguarde a foto antes de trocar de aparelho.');return true;}
     const dest=savedPeers().find(p=>p.id===value);
     if(value&&!dest)return true;
     if(a==='switch'&&(online()||draft)){

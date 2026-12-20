@@ -208,6 +208,15 @@ func testPeer(t *testing.T, p *exec.Cmd, r *bufio.Scanner, w func(string), d *de
 			}
 		}
 	}
+	want := 2
+	if !fresh {
+		want = 3
+	}
+	until(t, "inbound alerts only", func() bool { return len(arrivals(d)) >= want })
+	if got := arrivals(d); len(got) != want || got[0]["body"] != "Nova mensagem" ||
+		got[1]["body"] != "Arquivo recebido" || (!fresh && got[2]["body"] != "Nova mensagem") {
+		t.Fatalf("incorrect notifications for %s: %v", d.platform, got)
+	}
 	w("close")
 	if fresh && len(p.Args) > 2 && p.Args[len(p.Args)-2] == "-" {
 		until(t, "Android client closed", d.idle)

@@ -33,7 +33,10 @@ foreach ($file in @('Microsoft.Web.WebView2.Core.dll','Microsoft.Web.WebView2.Wi
 if ($Universal) {
     $parameters += '/define:SYNKO_UNIVERSAL'
     $parameters += "/resource:$root\build\universal\SynkoCore.exe,SynkoCore.exe"
-    foreach($file in 'Program.cs','Files.cs','Wire.cs','LinkClient.cs'){ $parameters += "$root\windows\$file" }
+    $parameters += "/resource:$root\build\speech\windows-amd64\SynkoVoice.exe,SynkoVoice.exe"
+    $parameters += "/resource:$root\build\speech\windows-avx2\SynkoVoice.exe,SynkoVoiceAvx2.exe"
+    $parameters += "/resource:$root\build\speech\ggml-base-q5_1.bin,ggml-base-q5_1.bin"
+    foreach($file in 'Program.cs','Files.cs','Wire.cs','LinkClient.cs','Tray.cs'){ $parameters += "$root\windows\$file" }
     $parameters += "$root\desktop\windows\LinkClient.cs"
 } else {
     $parameters += @(Get-ChildItem -LiteralPath "$root\windows" -Filter '*.cs' -File | Select-Object -ExpandProperty FullName)

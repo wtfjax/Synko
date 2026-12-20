@@ -1,5 +1,5 @@
 #!/bin/bash
-# Xcode pre-build phase. No dependency downloads, logins or signing here.
+# Xcode pre-build phase. Use local dependencies and Xcode's signing identity.
 set -euo pipefail
 export PATH="/opt/homebrew/bin:/usr/local/go/bin:/usr/local/bin:$PATH"
 export GOTOOLCHAIN=local GOPROXY=off GOWORK=off
@@ -21,10 +21,27 @@ fi
 cp "$out/Synko.html" "$resources/Synko.html"
 
 case "$PLATFORM_NAME" in
-    iphoneos) suffix="" ;;
-    iphonesimulator) suffix="-simulator" ;;
+    iphoneos) suffix=""; speech_slice="ios-arm64" ;;
+    iphonesimulator) suffix="-simulator"; speech_slice="ios-arm64_x86_64-simulator" ;;
     *) echo "error: Escolha um iPhone ou simulador de iPhone." >&2; exit 1 ;;
 esac
+speech="$SRCROOT/../build/speech"
+model="ggml-base-q5_1.bin"
+fw="$speech/build-apple/whisper.xcframework/$speech_slice/whisper.framework"
+if [[ ! -f "$fw/whisper" || ! -f "$speech/$model" ]]; then
+    echo 'error: Prepare o ditado com python3 tools/speech.py ios na raiz do projeto.' >&2
+    exit 1
+fi
+echo "422f1ae452ade6f30a004d7e5c6a43195e4433bc370bf23fac9cc591f01a8898  $speech/$model" | shasum -a 256 -c -
+cp "$speech/$model" "$resources/"
+ditto "$fw" "$out/whisper.framework"
+embedded="$TARGET_BUILD_DIR/$FRAMEWORKS_FOLDER_PATH/whisper.framework"
+mkdir -p "$embedded"
+cp "$fw/Info.plist" "$fw/whisper" "$embedded/"
+chmod +x "$embedded/whisper"
+if [[ "${CODE_SIGNING_ALLOWED:-NO}" == YES && -n "${EXPANDED_CODE_SIGN_IDENTITY:-}" ]]; then
+    /usr/bin/codesign --force --sign "$EXPANDED_CODE_SIGN_IDENTITY" --timestamp=none "$embedded"
+fi
 # The ZIP contains both arm64 archives. A machine with a recent Go toolchain
 # rebuilds the package. An older installation must not fetch an update.
 if ! command -v go >/dev/null || ! go env GOVERSION | /usr/bin/awk -F'[. ]' '

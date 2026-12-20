@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
@@ -16,7 +17,10 @@ namespace Synko {
         public Session(string sid){Sid=sid;}
     }
     internal sealed class LinkClient : IDisposable {
+        [DllImport("kernel32.dll")]
+        static extern bool IsProcessorFeaturePresent(uint feature);
         readonly Action<string> notify;
+        internal Action<string,string,string> Arrival;
         readonly string root, inbox;
         readonly BlockingCollection<string> outgoing=new BlockingCollection<string>(128);
         readonly bool test;
@@ -67,11 +71,15 @@ namespace Synko {
         public void Start(string address=null){
             string key=DeviceKey();
             string folder=Program.Extract("SynkoCore.exe",root);
+            // PF_AVX2_INSTRUCTIONS_AVAILABLE. Older machines use the portable build.
+            string engine=IsProcessorFeaturePresent(40) ? "SynkoVoiceAvx2.exe" : "SynkoVoice.exe";
+            string voice=Path.Combine(Program.Extract(engine,root),engine);
+            string model=Program.Extract("ggml-base-q5_1.bin",root);
             var p=new ProcessStartInfo(Path.Combine(folder,"SynkoCore.exe")){
                 UseShellExecute=false,CreateNoWindow=true,WorkingDirectory=folder,
                 RedirectStandardInput=true,RedirectStandardOutput=true,StandardOutputEncoding=J.Utf8
             };
-            string first=J.Print(J.Obj("op","start","root",root,"docs",inbox,"key",key,"profiles",Prior(),"test",test));
+            string first=J.Print(J.Obj("op","start","root",root,"docs",inbox,"key",key,"profiles",Prior(),"test",test,"voice",voice,"model",model));
             worker=Process.Start(p);
             input=new Thread(delegate(){
                 try{
@@ -86,6 +94,10 @@ namespace Synko {
                     string line;
                     while((line=worker.StandardOutput.ReadLine())!=null){
                         var v=J.Read(line);string k=J.Get(v,"k");
+                        if(k=="arrival"&&Arrival!=null){
+                            Arrival(J.Get(v,"title"),J.Get(v,"body"),J.Get(v,"contact"));
+                            continue;
+                        }
                         if(k=="state"){
                             string sid=J.Get(v,"sid");
                             if(J.Get(v,"state")!="online"||String.IsNullOrEmpty(sid))active=null;

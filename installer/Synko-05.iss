@@ -37,7 +37,7 @@ WizardImageFile=silver.png
 WizardImageFileDynamicDark=night.png
 WizardSmallImageFile=mark.png
 WizardSmallImageFileDynamicDark=mark.png
-OutputDir=..\dist\universal
+OutputDir=..\dist\universal\{#SynkoVer}
 OutputBaseFilename=Synko-{#SynkoVer}-Windows-x64-Setup
 Compression=lzma2/max
 SolidCompression=yes
@@ -47,7 +47,7 @@ Name: "ptbr"; MessagesFile: "compiler:Languages\BrazilianPortuguese.isl"
 
 [Messages]
 WelcomeLabel1=Instalar o Synko
-WelcomeLabel2=Envie mensagens, fotos e arquivos entre celulares e computadores pela rede local, mesmo sem internet.%n%nEsta instalação é só para a sua conta do Windows. Se já estiver usando o Synko, termine os envios e feche o aplicativo antes de continuar.%n%nVersão {#SynkoVer}  ·  Windows x64
+WelcomeLabel2=Envie mensagens, fotos e arquivos pela rede local, mesmo sem internet.%n%nAntes de atualizar, termine as transferências e feche o aplicativo. Se o Synko estiver na bandeja, clique com o botão direito no ícone e escolha “Sair do Synko”.%n%nVersão {#SynkoVer}  ·  Windows x64
 FinishedHeadingLabel=O Synko está pronto
 FinishedLabel=Abra o Synko nos dois aparelhos, na mesma rede. Em um deles, escolha “Conectar por IP” e digite o endereço que aparece no outro.%n%nPara vincular, confira se o código é igual nas duas telas.
 FinishedLabelNoIcons=Abra o Synko nos dois aparelhos, na mesma rede. Em um deles, escolha “Conectar por IP” e digite o endereço que aparece no outro.%n%nPara vincular, confira se o código é igual nas duas telas.
@@ -60,6 +60,7 @@ Source: "{#AppBin}"; DestDir: "{app}"
 Source: "..\LICENSE"; DestDir: "{app}\Licencas"; DestName: "Synko.txt"; Flags: ignoreversion
 Source: "..\assets\licenses\Lucide.txt"; DestDir: "{app}\Licencas"; Flags: ignoreversion
 Source: "..\assets\licenses\Manrope.txt"; DestDir: "{app}\Licencas"; Flags: ignoreversion
+Source: "..\assets\licenses\Ditado.txt"; DestDir: "{app}\Licencas"; Flags: ignoreversion
 Source: "..\assets\licenses\WebView2*.txt"; DestDir: "{app}\Licencas"; Flags: ignoreversion
 
 Source: "..\ios\Go-LICENSE.txt"; DestDir: "{app}\Licencas"; Flags: ignoreversion

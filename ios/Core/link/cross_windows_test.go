@@ -116,6 +116,9 @@ func TestWindowsLinuxGuest(t *testing.T) {
 			}
 		}
 	}
+	if list := arrivals(d); len(list) != 3 {
+		t.Fatal("unexpected Windows alerts for text, file, ZIP", list)
+	}
 	fmt.Println("LAN_DATA_OK")
 	input("r")
 	d.post(object{"k": "disconnect"})
@@ -125,6 +128,10 @@ func TestWindowsLinuxGuest(t *testing.T) {
 	until(t, "reconnect", func() bool { s, _, _ := d.snapshot(); return s != "" && s != sid })
 	d.send("Voltei Intel")
 	until(t, "send after reconnect", func() bool { return d.has("Voltei Intel", "done", true) && d.has("Voltei ARM", "done", false) })
+	if list := arrivals(d); len(list) != 4 || list[3]["body"] != "Nova mensagem" {
+		t.Fatal("unexpected Windows alerts after reconnect", list)
+	}
+	fmt.Println("LAN_NOTICES_OK")
 	fmt.Println("LAN_AGAIN_OK")
 	input("e")
 }

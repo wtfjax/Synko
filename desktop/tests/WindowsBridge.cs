@@ -33,8 +33,21 @@ class WindowsBridge {
     }
     static void Test(string[] args){
         var app=Assembly.LoadFrom(Path.GetFullPath(args[0]));
+        // Exercise the URL handling in the packaged application. Never launch
+        // a browser or copy text into the user's clipboard from this test.
+        var link=app.GetType("Synko.Window",true).GetMethod("WebLink",BindingFlags.Static|BindingFlags.NonPublic);
+        foreach(string url in new[]{"http://192.168.1.70:4811/teste","http://[::1]:8080/",
+                    "https://example.org/test?a=1&b=2","https://example.org/pt/%C3%A1rvore#t%C3%ADtulo"}){
+            Check(link.Invoke(null,new object[]{url})!=null);
+        }
+        foreach(string url in new[]{"","file:///C:/","javascript:alert(1)","ftp://example.org",
+                    "https://user@example.org/","https://abc.def\\file","http://","http://x:99999/",
+                    "https://example.org/\n","https://bad link.org"}){
+            Check(link.Invoke(null,new object[]{url})==null);
+        }
+        Console.WriteLine("Windows web links OK: HTTP, HTTPS, Unicode, query and local addresses.");
         var type=app.GetType("Synko.LinkClient",true);
-        var root=Path.Combine(Path.GetTempPath(),"synko-05-"+Guid.NewGuid().ToString("N"));
+        var root=Path.Combine(Path.GetTempPath(),"synko-07-"+Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(root);
         try{
             string pin=new string('a',64),token=new string('d',64);
@@ -51,16 +64,34 @@ class WindowsBridge {
                 Data d;while(events.TryTake(out d)){}
                 using(var client=(IDisposable)Activator.CreateInstance(type,BindingFlags.Instance|BindingFlags.NonPublic,null,new object[]{(Action<string>)OnEvent,root},null)){
                     Action<Data> command=msg=>type.GetMethod("Command").Invoke(client,new object[]{msg});
+                    int notices=0;
+                    type.GetField("Arrival",BindingFlags.NonPublic|BindingFlags.Instance).SetValue(client,
+                        (Action<string,string,string>)((title,body,key)=>{
+                            Interlocked.Increment(ref notices);
+                            events.Add(new Data{{"k","native-notice"},{"title",title},{"body",body},{"contact",key}});
+                        }));
                     type.GetMethod("Start").Invoke(client,new object[]{null});
-                    Check(Await("started")["version"].Equals("0.5.0"));
+                    Check(Await("started")["version"].Equals("0.7.0"));
                     command(new Data{{"k","sync"}});
-                    Check(Await("prefs")["color"].Equals("night"));
+                    var prefs=Await("prefs");
+                    Check(prefs["color"].Equals("night")&&prefs["alerts"].Equals(n==0)&&prefs["previews"].Equals(false));
                     var log=Await("sync");
                     var state=Await("state");
                     string expected=n==0?"Local":"iPhone";
                     Check(JSON.Serialize(log).Contains("Mensagem "+expected+" ✓ á"));
                     Check(state["peer"].Equals(expected)&&state["platform"].Equals("Windows")&&state["known"].Equals(true));
                     Check(!JSON.Serialize(state).Contains(token)&&!JSON.Serialize(state).Contains(pin));
+                    Check(notices==0);
+                    command(new Data{{"k","notification-test"}});
+                    if(n==0){
+                        var notice=Await("native-notice");
+                        Check(notice["title"].Equals("Synko")&&notice["body"].ToString().Length>0&&notice["contact"].Equals(""));
+                        command(new Data{{"k","pref"},{"key","alerts"},{"value","off"}});
+                        Check(Await("prefs")["alerts"].Equals(false));
+                    }
+                    command(new Data{{"k","sync"}});
+                    Await("sync");Await("state");
+                    Check(notices==(n==0?1:0));
                     if(n==0){
                         first=(string)state["contact"];
                         var id=(string)((Data)((System.Collections.IList)state["contacts"])[0])["id"];
@@ -75,7 +106,7 @@ class WindowsBridge {
                 }
             }
             Check(File.ReadAllBytes(f).SequenceEqual(original));
-            Console.WriteLine("Windows bridge OK: DPAPI, both legacy profiles, Unicode, switching, restart and preserved source.");
+            Console.WriteLine("Windows bridge OK: DPAPI, migration, alerts, mute, no history replay, Unicode, switching and restart.");
         }finally{Directory.Delete(root,true);}
     }
 }

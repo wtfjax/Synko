@@ -15,6 +15,7 @@ import (
 	"io"
 	"net"
 	"net/netip"
+	"net/url"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -26,7 +27,7 @@ import (
 	"synko.local/iphone/link"
 )
 
-const version = "0.5.0"
+const version = "0.7.0"
 
 var platform = map[string]string{"darwin": "Mac", "linux": "Linux", "windows": "Windows"}[runtime.GOOS]
 
@@ -40,6 +41,7 @@ type app struct {
 	done        chan struct{}
 	view        sync.Mutex
 	sid         string
+	speech      dictation
 }
 
 func main() {
@@ -109,6 +111,7 @@ func start(root, docs string, secret []byte, emit func(string), live bool) (*app
 				a.view.Lock()
 				a.sid = v.Sid
 				a.view.Unlock()
+				a.speech.keepSession(v.Sid)
 			}
 		}
 		emit(s)
@@ -154,6 +157,7 @@ func start(root, docs string, secret []byte, emit func(string), live bool) (*app
 	return a, nil
 }
 func (a *app) close() {
+	a.speech.suspend(true)
 	a.cancel()
 	<-a.done
 	a.engine.SetNetwork(false, "")
@@ -258,8 +262,16 @@ func validSelection(path string) bool {
 }
 
 type command struct {
-	K, Sid, ID, Type, Key, Value, Text string
-	Large                              bool
+	K, Sid, ID, Type, Key, Value, Text, URL string
+	Large                                   bool
+}
+
+func webLink(raw string) bool {
+	if len(raw) > 8192 || strings.ContainsAny(raw, "\\ \t\n\r") {
+		return false
+	}
+	u, err := url.Parse(raw)
+	return err == nil && (u.Scheme == "http" || u.Scheme == "https") && u.Hostname() != "" && u.User == nil && u.Opaque == ""
 }
 
 // Only the native chooser may call choose(). There is deliberately no
@@ -273,6 +285,21 @@ func (a *app) command(raw string) {
 		return
 	}
 	switch c.K {
+	case "dictate":
+		a.dictate(c)
+	case "copy":
+		if len(c.ID) != 32 || len(c.Text) == 0 || len(c.Text) > 20000 || strings.IndexByte(c.Text, 0) >= 0 {
+			return
+		}
+		if copyText(c.Text) {
+			a.emit(map[string]any{"k": "copied", "id": c.ID})
+		} else {
+			a.toast("Não consegui copiar esta mensagem.")
+		}
+	case "open-link":
+		if webLink(c.URL) {
+			openLink(a, c.URL)
+		}
 	case "pick":
 		if a.current(c.Sid) {
 			pick(a, c)
@@ -304,7 +331,11 @@ func (a *app) command(raw string) {
 				a.emit(map[string]any{"k": "image", "data": encoded, "large": c.Large, "id": c.ID})
 			}
 		}()
-	case "sync", "wake", "scan", "connect", "approve", "reject", "pref", "disconnect", "forget", "erase", "switch", "voice", "sample", "capture", "text", "pause", "resume", "cancel":
+	case "capture":
+		if c.Type == "photo" {
+			a.engine.Post(raw)
+		}
+	case "sync", "notification-test", "wake", "scan", "connect", "approve", "reject", "pref", "disconnect", "forget", "erase", "switch", "voice", "sample", "text", "pause", "resume", "cancel":
 		a.engine.Post(raw)
 	}
 }

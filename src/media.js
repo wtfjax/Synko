@@ -37,13 +37,13 @@ function playVoice(id){
   stopPlayback();
   const button=$('[data-action="listen:'+id+'"]');
   if(!button)return;
-  const preview=id==='local',item=items.find(m=>m.id===id);
-  if(preview?!recording?.blob:!item||!isVoice(item))return;
+  const item=items.find(m=>m.id===id);
+  if(!item||!isVoice(item))return;
   const block=button.parentElement;
   player={id,button,bars:$$('.level i',block),clock:$('.clipTime',block),
-    seconds:preview?recording.seconds:Number(voiceName.exec(item.name)[1])};
+    seconds:Number(voiceName.exec(item.name)[1])};
   button.innerHTML=ico('circle-dashed',18,'spin');
-  if(preview)playBlob(recording.blob);else post('voice',{id});
+  post('voice',{id});
 }
 function audioData(data){
   if(!player||player.id!==data.id)return;
@@ -76,110 +76,11 @@ function playBlob(blob){
   showPlayback(p,false);
   audio.play().catch(fail);
 }
-function requestProblem(error,kind){
-  if(error?.name==='NotAllowedError'||error?.name==='SecurityError')return 'Permita o acesso '+(kind==='camera'?'à câmera':'ao microfone')+' nas permissões do Synko ou envie um arquivo já salvo.';
-  if(error?.name==='NotFoundError'||error?.name==='OverconstrainedError')return 'Não encontrei '+(kind==='camera'?'uma câmera':'um microfone')+' neste aparelho.';
-  if(error?.name==='NotReadableError')return 'Outro aplicativo pode estar usando '+(kind==='camera'?'a câmera':'o microfone')+'. Feche-o e tente novamente.';
-  return 'Não foi possível abrir '+(kind==='camera'?'a câmera':'o microfone')+'. Você pode escolher um arquivo salvo.';
-}
-function voiceUI(r,phase){
-  if(recording!==r)return;
-  const zone=$('.recordBar');if(!zone)return;
-  $('.writeArea').classList.add('recording');zone.hidden=false;
-  const ready=phase==='ready',waiting=phase==='waiting',closing=phase==='stopping';
-  const label=waiting?'Abrindo microfone…':closing?'Preparando áudio…':ready?'Mensagem de voz':'Gravando';
-  zone.innerHTML=`<div class="recordStatus">${ready?ico('audio-lines',20):waiting||closing?ico('circle-dashed',19,'spin'):'<i class="beat"></i>'}
-    <span role="status">${label}</span><time>${durationLabel(r.seconds)}${ready||waiting?'':' / 2:00'}</time></div>
-    <div class="recordRow">${tool('discard','Descartar gravação','trash-2','disc',19)}
-    ${ready?voicePlay('local'):''}${bars(34,ready)}
-    ${ready?tool('send-clip','Enviar áudio','arrow-up','sendBtn clipSend',23):waiting||closing?'':tool('stop-voice','Parar gravação','square','disc stopRec',16)}</div>`;
-  scrollEnd();
-}
-function halt(r){
-  clearTimeout(r.timeout);clearInterval(r.meter);
-  if(iphone&&r.native){post('rec-cancel',{id:r.native});r.native='';}
-  if(r.rec?.state==='recording')try{r.rec.stop();}catch{}
-  tracksOff(r.stream);r.stream=null;
-  if(r.ctx){r.ctx.close().catch(()=>{});r.ctx=null;}
-}
-function discardVoice(){
-  const r=recording;if(!r)return;
-  if(delivery===r)delivery=null;
-  recording=null;halt(r);stopPlayback();
-  const zone=$('.recordBar');
-  if(zone){zone.hidden=true;zone.replaceChildren();$('.writeArea').classList.remove('recording');resize();}
-}
-function mediaError(r,error){
-  if(recording!==r)return;
-  discardVoice();
-  modal('mic-error','Gravar áudio',`<div class="cameraError">${ico('mic',29)}<p class="hint">${esc(requestProblem(error,'mic'))}</p></div>
-    ${action('pick:audio','Escolher áudio','file-audio','primary full')}`);
-}
-async function beginVoice(){
-  if(recording||!online()||delivery)return;
-  stopPlayback();
-  const r=recording={parts:[],bytes:0,seconds:0};
-  $('#message')?.blur();voiceUI(r,'waiting');
-  try{
-    // A local WKWebView can expose MediaRecorder but deny file-origin capture.
-    // Request microphone permission only once through the native app.
-    if(iphone)return useNativeVoice(r);
-    const mime=window.MediaRecorder?.isTypeSupported(WEBM)?WEBM:universal&&window.MediaRecorder?.isTypeSupported('audio/mp4')?'audio/mp4':'';
-    if(!navigator.mediaDevices?.getUserMedia||!mime){
-      throw Error();
-    }
-    const stream=await navigator.mediaDevices.getUserMedia({audio:{channelCount:1,echoCancellation:true,noiseSuppression:true},video:false});
-    if(r!==recording||!online()||document.hidden||dialog.open){tracksOff(stream);if(r===recording)discardVoice();return;}
-    r.stream=stream;
-    const rec=r.rec=new MediaRecorder(stream,{mimeType:mime,audioBitsPerSecond:64000});
-    rec.ondataavailable=e=>{
-      if(recording!==r||!e.data?.size)return;
-      r.bytes+=e.data.size;
-      if(r.bytes>MAX_BYTES){discardVoice();toast('Áudio muito grande. Tente uma mensagem mais curta.');return;}
-      r.parts.push(e.data);
-    };
-    rec.onerror=()=>mediaError(r);
-    rec.onstop=()=>{
-      if(recording!==r)return;
-      const elapsed=performance.now()-r.started;
-      halt(r);
-      if(elapsed<320||!r.bytes){discardVoice();toast('A gravação ficou muito curta.');return;}
-      r.seconds=Math.min(MAX_SECONDS,Math.max(1,Math.round(elapsed/1000)));
-      r.blob=new Blob(r.parts,{type:mime});r.parts=[];voiceUI(r,'ready');
-    };
-    stream.getAudioTracks()[0].onended=()=>{if(recording===r&&!r.finishing)finishVoice();};
-    r.started=performance.now();rec.start(300);voiceUI(r,'live');
-    r.timeout=setTimeout(()=>{if(recording===r)finishVoice();},MAX_SECONDS*1000);
-    let analyser,data;
-    try{
-      r.ctx=new AudioContext();analyser=r.ctx.createAnalyser();analyser.fftSize=512;
-      data=new Uint8Array(analyser.fftSize);
-      r.source=r.ctx.createMediaStreamSource(stream);r.source.connect(analyser);
-      r.ctx.resume().catch(()=>{});
-    }catch{analyser=null;}
-    const graph=$$('.recordBar .level i'),clock=$('.recordStatus time'),levels=graph.map(()=>4);
-    r.meter=setInterval(()=>{
-      if(recording!==r)return;
-      const seconds=Math.floor((performance.now()-r.started)/1000);
-      if(seconds!==r.seconds){r.seconds=seconds;clock.textContent=durationLabel(seconds)+' / 2:00';}
-      if(!analyser)return;
-      analyser.getByteTimeDomainData(data);
-      let peak=0;
-      for(const b of data)peak=Math.max(peak,Math.abs(b-128));
-      levels.shift();levels.push(Math.min(34,4+peak*.8));
-      graph.forEach((bar,i)=>bar.style.height=levels[i]+'px');
-    },85);
-  }catch(error){
-    mediaError(r,error);
-  }
-}
-function finishVoice(){
-  const r=recording;
-  if(iphone&&r?.native&&!r.finishing){
-    r.finishing=true;clearInterval(r.meter);voiceUI(r,'stopping');post('rec-stop',{id:r.native});return;
-  }
-  if(!r||r.finishing||r.blob||!r.rec||r.rec.state!=='recording')return;
-  r.finishing=true;voiceUI(r,'stopping');halt(r);
+function requestProblem(error){
+  if(error?.name==='NotAllowedError'||error?.name==='SecurityError')return 'Permita o acesso à câmera nas permissões do Synko ou envie uma foto já salva.';
+  if(error?.name==='NotFoundError'||error?.name==='OverconstrainedError')return 'Não encontrei uma câmera neste aparelho.';
+  if(error?.name==='NotReadableError')return 'Outro aplicativo pode estar usando a câmera. Feche-o e tente novamente.';
+  return 'Não foi possível abrir a câmera. Você pode escolher uma foto salva.';
 }
 function releaseCamera(){
   const c=videoSession;if(!c)return;
@@ -205,7 +106,7 @@ async function camera(front=false){
   }catch(err){
     if(videoSession!==c)return;
     releaseCamera();
-    modal('camera','Tirar foto',`<div class="cameraError">${ico('camera',30)}<p class="hint">${esc(requestProblem(err,'camera'))}</p></div>
+    modal('camera','Tirar foto',`<div class="cameraError">${ico('camera',30)}<p class="hint">${esc(requestProblem(err))}</p></div>
       ${action('pick:photos','Escolher foto','image-plus','primary full')}`);
   }
 }
@@ -228,15 +129,14 @@ function snap(){
   },'image/jpeg',.91);
 }
 function deliverMedia(){
-  const clip=recording||videoSession;
+  const clip=videoSession;
   if(!clip?.blob||delivery||!online())return;
   stopPlayback();delivery=clip;
   const b=$('[data-action="send-clip"]');if(b)b.disabled=true;
   const reader=new FileReader();
   reader.onload=()=>{
-    if(delivery!==clip||!online()||(clip!==recording&&clip!==videoSession)){if(delivery===clip)delivery=null;return;}
-    post('capture',{type:clip===recording?'voice':'photo',seconds:clip.seconds||0,data:reader.result.split(',')[1],
-      ...((iphone||universal)?{format:clip===recording?(clip.blob.type==='audio/mp4'?'m4a':'webm'):'jpg'}:{})});
+    if(delivery!==clip||!online()||clip!==videoSession){if(delivery===clip)delivery=null;return;}
+    post('capture',{type:'photo',seconds:0,data:reader.result.split(',')[1],format:'jpg'});
   };
   reader.onerror=()=>finishDelivery({ok:false});reader.readAsDataURL(clip.blob);
 }
@@ -246,14 +146,13 @@ function finishDelivery(data){
     const b=$('[data-action="send-clip"]');if(b)b.disabled=false;
     toast('Não consegui preparar o envio. Confira a conexão e o espaço disponível.');return;
   }
-  if(clip===recording){discardVoice();echoSend();}
   if(clip===videoSession)close();
 }
 function stopMedia(){
   if(attachOpen)collapseAttachments();discardVoice();stopPlayback();releaseCamera();delivery=null;
 }
 function suspendMedia(){
-  if(recording&&!recording.blob)discardVoice();
+  if(recording)discardVoice();
   if(videoSession&&!videoSession.blob)close();
   stopPlayback();
 }

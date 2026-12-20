@@ -14,7 +14,7 @@ from boot import disk
 
 ROOT = Path(__file__).resolve().parents[3]
 QA = ROOT / 'build/universal/qa'
-DIST = ROOT / 'dist/universal'
+DIST = ROOT / 'dist/universal/0.7.0'
 SCRIPT = """#!/bin/sh
 export PATH=/bin:/usr/bin
 /bin/busybox --install -s /bin
@@ -28,7 +28,7 @@ export HOME=/tmp LD_LIBRARY_PATH=/lib GOMAXPROCS=1 GOMEMLIMIT=132MiB
   set -ex
   mkdir -p /tmp/control
   dpkg-deb -e /synko.deb /tmp/control
-  grep -qx 'Version: 0.5.0' /tmp/control/control
+  grep -qx 'Version: 0.7.0' /tmp/control/control
   grep -qx 'Architecture: @ARCH@' /tmp/control/control
   dpkg-deb -x /synko.deb /
   cd /
@@ -40,6 +40,16 @@ export HOME=/tmp LD_LIBRARY_PATH=/lib GOMAXPROCS=1 GOMEMLIMIT=132MiB
   tar xzf /synko.tar.gz
   test -x Synko/synko
   test -s Synko/Como-usar.txt
+  test -x /usr/lib/synko/SynkoVoice
+  test -x Synko/SynkoVoice
+  cmp Synko/SynkoVoice /usr/lib/synko/SynkoVoice
+  cmp Synko/ggml-base-q5_1.bin /usr/share/synko/ggml-base-q5_1.bin
+  for tool in /usr/lib/synko/SynkoVoice Synko/SynkoVoice; do
+    status=0
+    "$tool" --pcm </dev/null >/tmp/empty || status=$?
+    test "$status" = 1
+    grep -qx 'failed:empty' /tmp/empty
+  done
   echo '@DIGEST@  /usr/bin/synko' | sha256sum -c -
   echo '@DIGEST@  Synko/synko' | sha256sum -c -
   /usr/bin/synko --version
@@ -55,7 +65,7 @@ reboot -f
 def check(arch):
     machine, cpu, tty = {'amd64': ('pc', 'x86_64', 'ttyS0'),
                           'arm64': ('virt', 'aarch64', 'ttyAMA0')}[arch]
-    name = 'Synko-0.5.0-Linux-' + arch
+    name = 'Synko-0.7.0-Linux-' + arch
     lib = QA / arch
     digest = hashlib.sha256((QA.parent / ('synko-linux-' + arch)).read_bytes()).hexdigest()
     script = SCRIPT.replace('@ARCH@', arch).replace('@DIGEST@', digest)
@@ -75,11 +85,11 @@ def check(arch):
     exe = QA / 'qemu' / ('qemu-system-' + cpu + ('.exe' if os.name == 'nt' else ''))
     cmd = [str(exe), '-L', str(QA / 'qemu/share'), '-machine', machine + ',accel=tcg',
            '-cpu', 'max', '-display', 'none', '-nodefaults', '-serial', 'stdio',
-           '-monitor', 'none', '-no-reboot', '-nic', 'none', '-m', '384', '-smp', '1',
+           '-monitor', 'none', '-no-reboot', '-nic', 'none', '-m', '640', '-smp', '1',
            '-kernel', str(QA / ('linux-' + arch)), '-initrd', str(image),
            '-append', 'console=' + tty + ' quiet reboot=t panic=2 rdinit=/init']
     task = subprocess.run(cmd, cwd=exe.parent, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-                          stderr=subprocess.STDOUT, timeout=250, creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+                          stderr=subprocess.STDOUT, timeout=650, creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
     log = task.stdout
     (QA / ('package-' + arch + '.log')).write_bytes(log)
     print(arch, log.decode(errors='replace')[-1900:], flush=True)

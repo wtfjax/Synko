@@ -30,7 +30,7 @@ const notices=readdirSync('assets/licenses').filter(n=>n.endsWith('.txt')&&n!=='
 const licenses=['Synko\n\n'+read('LICENSE'),...notices].join('\n\n');
 const images={logo:url('synko.svg'),link:url('link.svg'),licenses:licenses+(universal?'\n\nGo\n\n'+read('ios/Go-LICENSE.txt'):'')+(universal&&!iphone?'\n\npurego\n\n'+read('desktop/purego-LICENSE.txt'):'')};
 const extra=iphone?'src/iphone.js':pcProfile?'src/iphone-pc.js':'';
-const js=read('src/app.js').replace('/*CONTROLS*/',()=>read('src/compose.js')+'\n'+read('src/media.js')+(extra?'\n'+read(extra):'')+(universal?'\n'+read('src/universal.js'):''))
+const js=read('src/app.js').replace('/*CONTROLS*/',()=>read('src/messages.js')+'\n'+read('src/compose.js')+'\n'+read('src/media.js')+'\n'+read('src/dictation.js')+(extra?'\n'+read(extra):'')+(universal?'\n'+read('src/universal.js'):''))
  .replace('/*UNIVERSAL*/false',String(universal))
  .replace('/*IPHONE*/false',iphone?'!!window.webkit?.messageHandlers?.synko':'false')
  .replace('/*IPHONE_PC*/false',String(pcProfile));

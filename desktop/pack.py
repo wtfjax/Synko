@@ -21,13 +21,15 @@ from pathlib import Path
 from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[1]
-OUT = ROOT / 'dist/universal'
+VERSION = '0.7.0'
+OUT = ROOT / 'dist/universal' / VERSION
 BUILD = ROOT / 'build/universal'
+SPEECH = ROOT / 'build/speech'
+MODEL = SPEECH / 'ggml-base-q5_1.bin'
 ART = ROOT / 'ios/App/Assets.xcassets/AppIcon.appiconset/Synko.png'
-VERSION = '0.5.0'
 APP = 'br.com.synko.Synko'
 NAME = 'Synko-' + VERSION
-LICENSES = [ROOT / 'LICENSE', ROOT / 'assets/licenses/Lucide.txt', ROOT / 'assets/licenses/Manrope.txt',
+LICENSES = [ROOT / 'LICENSE', ROOT / 'assets/licenses/Lucide.txt', ROOT / 'assets/licenses/Manrope.txt', ROOT / 'assets/licenses/Ditado.txt',
             ROOT / 'ios/Go-LICENSE.txt', ROOT / 'desktop/purego-LICENSE.txt']
 
 
@@ -74,10 +76,10 @@ def icns():
     return b'icns' + struct.pack('>I', len(data)+8) + data
 
 
-def combined():
+def combined(voice=False):
     header = bytearray(struct.pack('>II', 0xcafebabe, 2) + bytes(40))
     for i, (arch, target) in enumerate([('amd64', 0x01000007), ('arm64', 0x0100000c)]):
-        binary = current_binary('synko-darwin-' + arch)
+        binary = (SPEECH / ('darwin-' + arch) / 'SynkoVoice').read_bytes() if voice else current_binary('synko-darwin-' + arch)
         magic, cpu, subtype, kind = struct.unpack_from('<IIII', binary)
         assert (magic, cpu, kind) == (0xfeedfacf, target, 2)
         header.extend(bytes((-len(header)) % 16384))
@@ -96,15 +98,22 @@ def mac(signer):
         files.mkdir(parents=True)
         binary.write_bytes(combined())
         binary.chmod(0o755)
+        voice = binary.with_name('SynkoVoice')
+        voice.write_bytes(combined(voice=True))
+        fast = binary.with_name('SynkoVoiceAvx2')
+        shutil.copyfile(SPEECH / 'darwin-avx2/SynkoVoice', fast)
+        voice.chmod(0o755)
+        fast.chmod(0o755)
+        shutil.copyfile(MODEL, files / MODEL.name)
         plist = dict(CFBundleDevelopmentRegion='pt-BR', CFBundleDisplayName='Synko',
                      CFBundleExecutable='Synko', CFBundleIdentifier=APP, CFBundleIconFile='Synko.icns',
                      CFBundleInfoDictionaryVersion='6.0', CFBundleName='Synko', CFBundlePackageType='APPL',
-                     CFBundleShortVersionString=VERSION, CFBundleVersion='5', LSMinimumSystemVersion='13.0',
+                     CFBundleShortVersionString=VERSION, CFBundleVersion='7', LSMinimumSystemVersion='13.0',
                      LSApplicationCategoryType='public.app-category.utilities', NSHighResolutionCapable=True,
                      NSPrincipalClass='NSApplication', NSSupportsAutomaticGraphicsSwitching=True,
                      NSLocalNetworkUsageDescription='O Synko usa a rede local para encontrar outros aparelhos e trocar arquivos e mensagens.',
                      NSDownloadsFolderUsageDescription='Os arquivos que você recebe pelo Synko ficam em Downloads/Synko.',
-                     NSMicrophoneUsageDescription='O Synko usa o microfone quando você grava uma mensagem de voz.',
+                     NSMicrophoneUsageDescription='O Synko converte sua fala em texto neste Mac. Você revisa a mensagem antes de enviá-la.',
                      NSCameraUsageDescription='O Synko usa a câmera quando você tira uma foto para enviar.')
         (contents / 'Info.plist').write_bytes(plistlib.dumps(plist))
         (files / 'Synko.icns').write_bytes(icns())
@@ -118,7 +127,7 @@ def mac(signer):
             with zipfile.ZipFile(part, 'w') as z:
                 for f in sorted(app.rglob('*')):
                     if f.is_file():
-                        zip_add(z, f.relative_to(tmp).as_posix(), f.read_bytes(), f == binary)
+                        zip_add(z, f.relative_to(tmp).as_posix(), f.read_bytes(), f in (binary, voice, fast))
                 zip_add(z, 'Como usar.txt', (ROOT / 'desktop/USO.txt').read_bytes())
             with zipfile.ZipFile(part) as z:
                 assert z.testzip() is None
@@ -161,8 +170,14 @@ def linux(arch):
     assert struct.unpack_from('<H', binary, 18)[0] == {'amd64': 62, 'arm64': 183}[arch]
     item = (binary, 0o755)
     guide = ((ROOT / 'desktop/USO.txt').read_bytes(), 0o644)
-    licenses = {f.name: (f.read_bytes(), 0o644) for f in LICENSES}
+    licenses = {f.name: (f.read_bytes(), 0o644) for f in LICENSES + [ROOT / 'desktop/godbus-LICENSE.txt']}
     portable = {'Synko/synko': item, 'Synko/Como-usar.txt': guide, 'Synko/Synko.png': (icon(256), 0o644)}
+    helpers = {'SynkoVoice': ((SPEECH / ('linux-' + arch) / 'SynkoVoice').read_bytes(), 0o755)}
+    if arch == 'amd64':
+        helpers['SynkoVoiceAvx2'] = ((SPEECH / 'linux-avx2/SynkoVoice').read_bytes(), 0o755)
+    model = (MODEL.read_bytes(), 0o644)
+    portable['Synko/' + MODEL.name] = model
+    portable.update({'Synko/' + name: payload for name, payload in helpers.items()})
     portable.update({'Synko/Licencas/' + k: v for k, v in licenses.items()})
     with staging(OUT / (prefix + '.tar.gz')) as part:
         part.write_bytes(tar(portable))
@@ -186,6 +201,8 @@ Keywords[pt_BR]=Arquivos;Rede;Mensagens;WiFi;
 """
     files = {'usr/bin/synko': item, f'usr/share/applications/{APP}.desktop': (launcher.encode(), 0o644),
              'usr/share/doc/synko/Como-usar.txt': guide}
+    files['usr/share/synko/' + MODEL.name] = model
+    files.update({'usr/lib/synko/' + name: payload for name, payload in helpers.items()})
     for n in [48, 128, 256, 512]:
         files[f'usr/share/icons/hicolor/{n}x{n}/apps/{APP}.png'] = (icon(n), 0o644)
     files.update({'usr/share/doc/synko/' + k: v for k, v in licenses.items()})
@@ -198,6 +215,7 @@ Architecture: {arch}
 Maintainer: Synko <noreply@users.noreply.github.com>
 Installed-Size: {size}
 Depends: libc6 (>= 2.34), libgtk-3-0t64 | libgtk-3-0, libwebkit2gtk-4.1-0 (>= 2.40), xdg-utils
+Recommends: libpulse0 | libasound2t64 | libasound2
 Description: Synko local file transfer and chat
  Exchange files, folders and messages over a local network between Android,
  iPhone, Linux, macOS and Windows devices. No internet account is required.
@@ -217,6 +235,8 @@ if __name__ == '__main__':
     parser.add_argument('--only', choices=['linux','mac'])
     args = parser.parse_args()
     OUT.mkdir(exist_ok=True, parents=True)
+    if hashlib.sha256(MODEL.read_bytes()).hexdigest() != '422f1ae452ade6f30a004d7e5c6a43195e4433bc370bf23fac9cc591f01a8898':
+        raise ValueError('Unexpected speech model')
     if args.only != 'linux':
         mac(args.signer)
     if args.only != 'mac':

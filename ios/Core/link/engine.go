@@ -441,6 +441,10 @@ func (e *Engine) Post(raw string) {
 	switch c.K {
 	case "sync":
 		e.sync()
+	case "notification-test":
+		if !e.Muted {
+			e.emit(object{"k": "arrival", "test": true, "title": "Synko", "body": "Tudo certo! Os avisos deste aparelho estão funcionando."})
+		}
 	case "scan":
 		if e.running && e.platform != "iPhone" && !e.searching {
 			e.searching = true
@@ -460,6 +464,19 @@ func (e *Engine) Post(raw string) {
 			e.Accent = c.Value
 		case c.Key == "motion" && (c.Value == "off" || c.Value == "auto"):
 			e.Motion = c.Value
+		case (c.Key == "alerts" || c.Key == "previews") && (c.Value == "on" || c.Value == "off"):
+			muted, previews := e.Muted, e.Previews
+			if c.Key == "alerts" {
+				e.Muted = c.Value == "off"
+			} else {
+				e.Previews = c.Value == "on"
+			}
+			if e.save() != nil {
+				e.Muted, e.Previews = muted, previews
+				e.toast("Não consegui salvar os ajustes de notificação.")
+			}
+			e.prefs()
+			return
 		default:
 			return
 		}

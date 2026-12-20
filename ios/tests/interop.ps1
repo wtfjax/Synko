@@ -40,8 +40,10 @@ try {
     [IO.File]::WriteAllText("$work\Log.java",'package android.util; public class Log {public static int i(String name,String msg){System.err.println(msg);return 0;}}')
     $env:SYNKO_JAVA=$java
     $env:SYNKO_JAVA_CP="$work;$json;$androidJar"
-    & $javac -encoding UTF-8 -cp $env:SYNKO_JAVA_CP -d $work "$work\SystemClock.java" "$work\Log.java" "$repo\android\Wire.java" "$repo\android\Session.java" "$repo\android\AddressBook.java" "$PSScriptRoot\ContactsProbe.java" "$PSScriptRoot\AndroidProbe.java"
+    & $javac -encoding UTF-8 -cp $env:SYNKO_JAVA_CP -d $work "$work\SystemClock.java" "$work\Log.java" "$repo\android\Wire.java" "$repo\android\Session.java" "$repo\android\AddressBook.java" "$repo\android\Arrival.java" "$PSScriptRoot\ContactsProbe.java" "$PSScriptRoot\AndroidProbe.java" "$PSScriptRoot\AndroidArrival.java"
     if($LASTEXITCODE -ne 0){throw 'Android probe failed to compile.'}
+    & $java -Xmx96m -cp $env:SYNKO_JAVA_CP br.com.synko.previa.AndroidArrival
+    if($LASTEXITCODE -ne 0){throw 'Android notifications failed.'}
     & $java -Xmx96m -cp $env:SYNKO_JAVA_CP br.com.synko.previa.ContactsProbe
     if($LASTEXITCODE -ne 0){throw 'Android contacts failed.'}
     go test -v -count=1 -timeout 180s ./link

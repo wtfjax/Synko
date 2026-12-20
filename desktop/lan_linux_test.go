@@ -32,6 +32,7 @@ func TestVirtualLAN(t *testing.T) {
 		t.Fatal("unexpected interfaces", networks())
 	}
 	type msg struct {
+		Body, Contact                   string
 		K, State, Code, Sid, Addr, Text string
 		Items                           []struct{ IP, Name string }
 		Item                            struct {
@@ -65,12 +66,19 @@ func TestVirtualLAN(t *testing.T) {
 		raw, _ := json.Marshal(obj)
 		a.command(string(raw))
 	}
+	notices := map[string]int{}
 	wait := func(name string, test func(msg) bool) msg {
 		t.Helper()
 		deadline := time.After(85 * time.Second)
 		for {
 			select {
 			case ev := <-events:
+				if ev.K == "arrival" {
+					if len(ev.Contact) != 32 {
+						t.Fatal("missing contact")
+					}
+					notices[ev.Body]++
+				}
 				if ev.K == "toast" {
 					t.Log(ev.Text)
 				}
@@ -182,6 +190,9 @@ func TestVirtualLAN(t *testing.T) {
 		done[item.Name] = true
 		return len(done) == 6
 	})
+	if len(notices) != 2 || notices["Nova mensagem"] != 1 || notices["Arquivo recebido"] != 2 {
+		t.Fatal("unexpected text, file or ZIP alert count", notices)
+	}
 	fmt.Println("LAN_DATA_OK")
 	input("reconnect")
 	fmt.Println("LAN_RESET")
@@ -208,6 +219,10 @@ func TestVirtualLAN(t *testing.T) {
 		}
 		return sent && got
 	})
+	if len(notices) != 2 || notices["Nova mensagem"] != 2 || notices["Arquivo recebido"] != 2 {
+		t.Fatal("unexpected alerts after reconnection", notices)
+	}
+	fmt.Println("LAN_NOTICES_OK")
 	fmt.Println("LAN_AGAIN_OK")
 	input("exit")
 }

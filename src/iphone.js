@@ -93,35 +93,6 @@ function iphonePhoto(data){
       <div class="cameraBar">${action('retake','Refazer','rotate-ccw')+action('send-clip','Enviar','arrow-up','primary')}</div>`);
   }catch{releaseCamera();toast('Não consegui preparar a foto. Tente pela galeria.');}
 }
-let nativeCounter=0;
-function useNativeVoice(r){
-  r.native=String(++nativeCounter);
-  post('rec-start',{id:r.native});
-}
-function iphoneVoice(data){
-  const r=recording;
-  if(!r?.native||data.id!==r.native||!online())return;
-  if(data.phase==='live'){
-    r.started=performance.now();voiceUI(r,'live');
-    const clock=$('.recordStatus time');
-    const levels=$$('.recordBar .level i');
-    r.meter=setInterval(()=>{
-      if(recording!==r)return;
-      r.seconds=Math.min(MAX_SECONDS,Math.floor((performance.now()-r.started)/1000));
-      clock.textContent=durationLabel(r.seconds)+' / 2:00';
-    },250);
-    levels.forEach((bar,index)=>{bar.style.setProperty('--n',index);bar.classList.add('nativeMeter');});
-  }else if(data.phase==='ready'){
-    clearInterval(r.meter);r.native='';
-    try{
-      r.seconds=Math.min(MAX_SECONDS,Math.max(1,data.seconds));
-      r.blob=appleBlob(data.data,'audio/mp4');
-      voiceUI(r,'ready');
-    }catch{mediaError(r);}
-  }else{
-    r.native='';mediaError(r,{name:data.denied?'NotAllowedError':'NotReadableError'});
-  }
-}
 function prepareIPhone(){
   // The native container follows the keyboard layout guide. Use the visual
   // viewport as a fallback during undocking or interactive dismissal.

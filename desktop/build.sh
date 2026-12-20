@@ -9,6 +9,7 @@ case "$target" in
   Darwin|darwin|mac|macOS) platform=darwin; package=mac ;;
   *) echo 'Usage: sh desktop/build.sh [linux|mac]' >&2; exit 2 ;;
 esac
+python3 tools/speech.py "$platform-amd64" "$platform-arm64" "$platform-avx2"
 node tools/build.mjs --universal
 cp build/universal/Synko.html desktop/Synko.html
 (

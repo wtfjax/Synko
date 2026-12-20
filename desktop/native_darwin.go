@@ -3,13 +3,23 @@ package main
 import (
 	"errors"
 	"os/exec"
+	"strings"
 	"structs"
+	"syscall"
 
 	"github.com/ebitengine/purego"
 	"github.com/ebitengine/purego/objc"
 )
 
 type ns = objc.ID
+
+func fastSpeechCPU() bool {
+	basic, _ := syscall.Sysctl("machdep.cpu.features")
+	ext, _ := syscall.Sysctl("machdep.cpu.leaf7_features")
+	flags := " " + basic + " "
+	return strings.Contains(" "+ext+" ", " AVX2 ") && strings.Contains(flags, " FMA ") && strings.Contains(flags, " F16C ")
+}
+
 type point struct {
 	_    structs.HostLayout
 	X, Y float64
@@ -27,6 +37,7 @@ type rectangle struct {
 var mac struct {
 	web, win        ns
 	picking, loaded bool
+	alerts          *macAlerts
 }
 
 func send(o ns, name string, args ...any) ns {
@@ -73,6 +84,18 @@ func pick(a *app, c command) {
 		}
 	}
 	a.choose(c.Sid, paths, dir)
+}
+func copyText(text string) bool {
+	board := send(klass("NSPasteboard"), "generalPasteboard")
+	send(board, "clearContents")
+	return objc.Send[bool](board, objc.RegisterName("setString:forType:"), nsString(text), nsString("public.utf8-plain-text"))
+}
+func openLink(a *app, url string) {
+	go func() {
+		if exec.Command("/usr/bin/open", url).Run() != nil {
+			a.toast("Não consegui abrir o link no navegador.")
+		}
+	}()
 }
 func reveal(a *app, file string) {
 	args := []string{a.docs}
@@ -135,6 +158,8 @@ func window(a *app, q *queue) error {
 	methods := []objc.MethodDef{
 		{Cmd: objc.RegisterName("applicationShouldTerminateAfterLastWindowClosed:"), Fn: func(ns, objc.SEL, ns) bool { return true }},
 		{Cmd: objc.RegisterName("applicationWillTerminate:"), Fn: func(ns, objc.SEL, ns) { a.close() }},
+		{Cmd: objc.RegisterName("applicationDidHide:"), Fn: func(ns, objc.SEL, ns) { a.suspendInput() }},
+		{Cmd: objc.RegisterName("windowDidMiniaturize:"), Fn: func(ns, objc.SEL, ns) { a.suspendInput() }},
 		{Cmd: objc.RegisterName("userContentController:didReceiveScriptMessage:"), Fn: func(_ ns, _ objc.SEL, src, msg ns) {
 			if src != handler || send(msg, "webView") != mac.web || !objc.Send[bool](send(msg, "frameInfo"), objc.RegisterName("isMainFrame")) || !ownPage() {
 				return
@@ -158,26 +183,35 @@ func window(a *app, q *queue) error {
 		}},
 		{Cmd: objc.RegisterName("webViewWebContentProcessDidTerminate:"), Fn: func(_ ns, _ objc.SEL, view ns) {
 			if view == mac.web {
+				a.speech.suspend(false)
 				mac.loaded = false
 				send(view, "loadHTMLString:baseURL:", nsString(page), ns(0))
 			}
 		}},
 		{Cmd: objc.RegisterName("synkoEvents:"), Fn: func(_ ns, _ objc.SEL, _ ns) {
+			q.deliverNotices(mac.alerts.post, func() {
+				send(app, "activateIgnoringOtherApps:", true)
+				send(mac.win, "deminiaturize:", ns(0))
+				send(mac.win, "makeKeyAndOrderFront:", ns(0))
+			})
 			if mac.loaded && ownPage() {
 				q.drain(a, func(js string) { send(mac.web, "evaluateJavaScript:completionHandler:", nsString(js), ns(0)) })
 			}
 		}},
 	}
+	methods = append(methods, macNotificationMethods(q)...)
 	class, err := objc.RegisterClass("SynkoLocalController", objc.GetClass("NSObject"), nil, nil, methods)
 	if err != nil {
 		return err
 	}
 	delegate := send(ns(class), "new")
 	send(app, "setDelegate:", delegate)
+	mac.alerts = newMacAlerts(a, delegate)
 	send(handler, "addScriptMessageHandler:name:", delegate, nsString("synko"))
 	mac.web = send(send(klass("WKWebView"), "alloc"), "initWithFrame:configuration:", frame, config)
 	send(mac.web, "setNavigationDelegate:", delegate)
 	mac.win = send(send(klass("NSWindow"), "alloc"), "initWithContentRect:styleMask:backing:defer:", frame, 15, 2, false)
+	send(mac.win, "setDelegate:", delegate)
 	if mac.win == 0 || mac.web == 0 {
 		return errors.New("não consegui iniciar a janela")
 	}

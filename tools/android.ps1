@@ -13,14 +13,15 @@ $root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $jdkPath = (Resolve-Path -LiteralPath $Jdk).Path
 $bin = (Resolve-Path -LiteralPath $Tools).Path
 $lib = (Resolve-Path -LiteralPath (Join-Path $Platform 'android.jar')).Path
-$dir = Join-Path $root 'build\android-05'
+$dir = Join-Path $root 'build\android-07'
 $src = Join-Path $root 'android'
-$release = New-Item -ItemType Directory -Path (Join-Path $root 'dist\universal') -Force
-$out = Join-Path $release.FullName 'Synko-0.5.0-Android.apk'
+$release = New-Item -ItemType Directory -Path (Join-Path $root 'dist\universal\0.7.0') -Force
+$out = Join-Path $release.FullName 'Synko-0.7.0-Android.apk'
 $signDir = Join-Path $env:LOCALAPPDATA 'Synko\PreviewBuild'
 foreach($path in @("$dir\assets","$dir\classes","$dir\dex","$dir\gen",$signDir)){
     New-Item -ItemType Directory -Path $path -Force | Out-Null
 }
+Invoke-BuildStep 'python.exe' @("$root\tools\speech.py",'android')
 Invoke-BuildStep 'node.exe' @("$root\tools\build.mjs","--universal")
 Copy-Item -LiteralPath "$root\build\universal\Synko.html" -Destination "$dir\assets\Synko.html"
 Invoke-BuildStep "$bin\aapt2.exe" @('compile','--dir',"$src\res",'-o',"$dir\res.zip")
@@ -30,12 +31,8 @@ $sourceList += @(Get-ChildItem -LiteralPath "$dir\gen" -Recurse -Filter "*.java"
 Invoke-BuildStep "$jdkPath\bin\javac.exe" (@('-J-Xmx192m','-encoding','UTF-8','--release','8','-classpath',$lib,'-d',"$dir\classes") + $sourceList)
 Invoke-BuildStep "$jdkPath\bin\jar.exe" @('cf',"$dir\code.jar",'-C',"$dir\classes",'.')
 Invoke-BuildStep "$jdkPath\bin\java.exe" @('-Xmx256m','-cp',"$bin\lib\d8.jar",'com.android.tools.r8.D8','--min-api','29','--lib',$lib,'--output',"$dir\dex","$dir\code.jar")
-Add-Type -AssemblyName System.IO.Compression.FileSystem
-$apk = [System.IO.Compression.ZipFile]::Open("$dir\app.apk",'Update')
-try {
-    [System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile($apk,"$dir\dex\classes.dex",'classes.dex') | Out-Null
-} finally { $apk.Dispose() }
-Invoke-BuildStep "$bin\zipalign.exe" @('-f','4',"$dir\app.apk","$dir\aligned.apk")
+Invoke-BuildStep 'python.exe' @("$root\tools\apk.py","$dir\app.apk","$dir\dex\classes.dex")
+Invoke-BuildStep "$bin\zipalign.exe" @('-f','-P','16','4',"$dir\app.apk","$dir\aligned.apk")
 # Only the local Windows user can reopen the build password via DPAPI.
 $store = Join-Path $signDir 'preview.p12'
 $stamp = Join-Path $signDir 'preview.dpapi'
@@ -59,6 +56,6 @@ try {
     $secure.Dispose()
 }
 Invoke-BuildStep "$jdkPath\bin\java.exe" @('-Xmx128m','-jar',"$bin\lib\apksigner.jar",'verify','--verbose',$out)
-Invoke-BuildStep "$bin\zipalign.exe" @('-c','4',$out)
+Invoke-BuildStep "$bin\zipalign.exe" @('-c','-P','16','4',$out)
 Invoke-BuildStep "$bin\aapt2.exe" @('dump','permissions',$out)
 Get-Item -LiteralPath $out | Select-Object Name,Length

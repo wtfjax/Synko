@@ -56,6 +56,7 @@ type library struct {
 	Slot                  string
 	Others                []contact
 	Color, Accent, Motion string
+	Muted, Previews       bool
 	Log                   []entry
 }
 type store struct {
@@ -264,7 +265,11 @@ func (e *Engine) saveLater() {
 }
 func (e *Engine) record(x entry) {
 	m := x.Item
-	if old := e.find(m.ID); old != nil {
+	old := e.find(m.ID)
+	// Only the transition into a completed inbound item is an arrival.
+	// History, reconnection, progress and acknowledgements never trigger it.
+	arrived := !m.Out && m.Status == "done" && (old == nil || old.Item.busy())
+	if old != nil {
 		*old = x
 	} else {
 		e.Log = append(e.Log, x)
@@ -276,6 +281,9 @@ func (e *Engine) record(x entry) {
 		}
 		e.removeCopy(e.Log[pos])
 		e.Log = slices.Delete(e.Log, pos, pos+1)
+	}
+	if arrived && !e.Muted {
+		e.announce(m)
 	}
 	e.emit(object{"k": "item", "item": m})
 	if !m.busy() || m.Status == "waiting" || m.Status == "queued" || m.Loaded == 0 {
@@ -294,7 +302,8 @@ func (e *Engine) failPending() {
 	}
 }
 func (e *Engine) prefs() {
-	e.emit(object{"k": "prefs", "color": e.Color, "accent": e.Accent, "motion": e.Motion})
+	e.emit(object{"k": "prefs", "color": e.Color, "accent": e.Accent, "motion": e.Motion,
+		"alerts": !e.Muted, "previews": e.Previews})
 }
 func (e *Engine) sync() {
 	list := make([]item, len(e.Log))

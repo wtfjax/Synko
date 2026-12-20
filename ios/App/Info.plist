@@ -58,7 +58,7 @@
     <key>NSCameraUsageDescription</key>
     <string>Use a câmera para tirar uma foto, conferir e enviar na conversa.</string>
     <key>NSMicrophoneUsageDescription</key>
-    <string>Grave uma mensagem de voz para ouvir e enviar ao aparelho conectado.</string>
+    <string>Use o microfone para transformar sua fala em texto neste iPhone. Você revisa a mensagem antes de enviá-la.</string>
     <key>UIFileSharingEnabled</key>
     <true/>
     <key>LSSupportsOpeningDocumentsInPlace</key>

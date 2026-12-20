@@ -32,14 +32,22 @@ Push-Location -LiteralPath $root
 try {
     $env:CGO_ENABLED="0"
     $env:GOWORK="off"
-    [void](New-Item -Path "$root\dist\universal" -ItemType Directory -Force)
+    [void](New-Item -Path "$root\dist\universal\0.7.0" -ItemType Directory -Force)
+    $speech=@()
+    if($Targets -contains "Windows"){ $speech+=@("windows-amd64","windows-avx2") }
+    if($Targets -contains "Mac"){ $speech+=@("darwin-amd64","darwin-arm64","darwin-avx2") }
+    if($Targets -contains "Linux"){ $speech+=@("linux-amd64","linux-arm64","linux-avx2") }
+    if ($speech.Count) {
+        & $Python tools/speech.py @speech
+        if($LASTEXITCODE){throw "Dictation build failed"}
+    }
     & node tools/build.mjs --universal
     if($LASTEXITCODE){throw "Interface build failed"}
     Copy-Item -LiteralPath "$root\build\universal\Synko.html" -Destination "$root\desktop\Synko.html"
     if($Targets -contains "Windows"){
         Invoke-SynkoNativeBuild "windows" "amd64" "SynkoCore.exe"
         & "$root\tools\windows.ps1" -SDK $WebView -Universal
-        Copy-Item -LiteralPath "$root\build\universal\Synko.exe" -Destination "$root\dist\universal\Synko-0.5.0-Windows-x64.exe"
+        Copy-Item -LiteralPath "$root\build\universal\Synko.exe" -Destination "$root\dist\universal\0.7.0\Synko-0.7.0-Windows-x64.exe"
         if ($Inno) {
             & $Inno --quiet --no-ide-signtools "$root\installer\Synko-05.iss"
             if ($LASTEXITCODE) { throw "Setup failed" }

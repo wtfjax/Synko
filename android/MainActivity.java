@@ -18,7 +18,10 @@ import java.io.*;
 import java.util.*;
 
 public final class MainActivity extends Activity implements LinkService.Screen {
-    private static final int FILES=51, TREE=52, NEARBY=53, MEDIA=54;
+    private static final int FILES=51, TREE=52, NEARBY=53, MEDIA=54, DICTATE=55, NOTIFICATIONS=56;
+    private String openContact;
+    private Dictation dictation;
+    private boolean askingMic;
     private static final String ORIGIN="https://synko.invalid/";
     private PermissionRequest pending;
     private Session pendingPeer, pickerPeer;
@@ -31,9 +34,10 @@ public final class MainActivity extends Activity implements LinkService.Screen {
             service=((LinkService.Connection)binder).get();
             service.screen=MainActivity.this;
             service.setVisible(foreground);
-            if(ready){preferences();service.sync();}
+            if(ready){preferences();service.sync();openArrival();}
         }
         public void onServiceDisconnected(ComponentName name){
+            cancelDictation();
             service=null;
             event(Wire.obj("k","state","state","error","error","Reabra o Synko para iniciar a conexão.").toString());
         }
@@ -41,6 +45,7 @@ public final class MainActivity extends Activity implements LinkService.Screen {
     @SuppressLint("SetJavaScriptEnabled")
     @Override protected void onCreate(Bundle saved) {
         super.onCreate(saved);
+        if(saved==null)readArrival(getIntent());
         frame=new FrameLayout(this);
         if(Build.VERSION.SDK_INT>=30){
             getWindow().setDecorFitsSystemWindows(false);
@@ -102,6 +107,7 @@ public final class MainActivity extends Activity implements LinkService.Screen {
         }else if(service!=null){service.setVisible(true);if(ready)service.sync();}
     }
     @Override protected void onStop(){
+        cancelDictation();
         if(ready)event(Wire.obj("k","suspend").toString());
         if(pending!=null)resolveMedia(false);
         foreground=false;if(service!=null)service.setVisible(false);super.onStop();
@@ -128,10 +134,40 @@ public final class MainActivity extends Activity implements LinkService.Screen {
             w.getDecorView().setSystemUiVisibility(light?View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR:0);
         }
     }
+    private void readArrival(Intent intent){
+        if(intent==null||!LocalAlerts.OPEN.equals(intent.getAction()))return;
+        String contact=intent.getStringExtra("contact");
+        if(contact!=null&&Wire.validId(contact))openContact=contact;
+    }
+    private void openArrival(){
+        if(openContact==null||!foreground||!ready||!ownPage||service==null)return;
+        event(Wire.obj("k","notification-open","contact",openContact).toString());
+        openContact=null;
+    }
+    @Override protected void onNewIntent(Intent intent){
+        super.onNewIntent(intent);
+        readArrival(intent);
+        openArrival();
+    }
+    private void alertStatus(){
+        if(service!=null&&ready)event(Wire.obj("k","notification-status","blocked",!service.alerts.allowed()).toString());
+    }
+    private void checkAlerts(){
+        if(service==null||!ready||!foreground||!service.alerts.enabled())return;
+        if(Build.VERSION.SDK_INT>=33&&!service.prefs.getBoolean("askedAlerts",false)&&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED&&
+            !askingMic&&pending==null){
+            service.prefs.edit().putBoolean("askedAlerts",true).apply();
+            try{requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS},NOTIFICATIONS);return;}
+            catch(RuntimeException ignored){}
+        }
+        alertStatus();
+    }
     private void preferences(){
         String theme=service.prefs.getString("pref.color","light");bars(theme);
-        event(Wire.obj("k","prefs","color",theme,
+        event(Wire.obj("k","prefs","color",theme,"alerts",service.alerts.enabled(),"previews",service.alerts.previews(),
             "accent",service.prefs.getString("pref.accent","silver"),"motion",service.prefs.getString("pref.motion","auto")).toString());
+        checkAlerts();
     }
     private void askMedia(PermissionRequest request){
         String[] list=request.getResources();
@@ -140,8 +176,7 @@ public final class MainActivity extends Activity implements LinkService.Screen {
             request.deny();return;
         }
         String needed;
-        if(PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(list[0]))needed=Manifest.permission.RECORD_AUDIO;
-        else if(PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(list[0]))needed=Manifest.permission.CAMERA;
+        if(PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(list[0]))needed=Manifest.permission.CAMERA;
         else{request.deny();return;}
         pending=request;pendingPeer=service.active;
         if(checkSelfPermission(needed)==PackageManager.PERMISSION_GRANTED)resolveMedia(true);
@@ -154,6 +189,43 @@ public final class MainActivity extends Activity implements LinkService.Screen {
         if(allowed&&ownPage&&foreground&&service!=null&&peer!=null&&service.active==peer&&peer.connected)
             request.grant(new String[]{request.getResources()[0]});
         else request.deny();
+    }
+    private void cancelDictation(){
+        if(dictation!=null){dictation.cancel();dictation=null;}
+    }
+    private void dictationUpdate(Dictation job,String phase,String text,String error){
+        runOnUiThread(()->{
+            if(job!=dictation)return;
+            if(!foreground||!ready||!ownPage||service==null||service.active!=job.peer||!job.peer.connected){
+                cancelDictation();return;
+            }
+            if("failed".equals(phase)||"text".equals(phase))dictation=null;
+            event(Wire.obj("k","dictation","id",job.id,"phase",phase,"text",text,"error",error).toString());
+        });
+    }
+    private void dictate(JSONObject cmd){
+        String id=cmd.optString("id"), action=cmd.optString("type");
+        if(!id.matches("[a-z0-9-]{1,48}"))return;
+        if(!"start".equals(action)){
+            if(dictation==null||!dictation.id.equals(id))return;
+            if("cancel".equals(action))cancelDictation();
+            else if("stop".equals(action))dictation.finish();
+            return;
+        }
+        Session peer=service.active;
+        if(!foreground||!ready||!ownPage||peer==null||!peer.connected||!peer.sid.equals(cmd.optString("sid"))){
+            event(Wire.obj("k","dictation","id",id,"phase","cancelled").toString());return;
+        }
+        if(askingMic||pending!=null||dictation!=null){
+            event(Wire.obj("k","dictation","id",id,"phase","failed","error","busy").toString());return;
+        }
+        dictation=new Dictation(id,peer,getAssets(),this::dictationUpdate);
+        if(checkSelfPermission(Manifest.permission.RECORD_AUDIO)==PackageManager.PERMISSION_GRANTED)dictation.start();
+        else{
+            askingMic=true;
+            try{requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO},DICTATE);}
+            catch(RuntimeException e){askingMic=false;dictationUpdate(dictation,"failed","","denied");}
+        }
     }
     private final class Bridge {
         @JavascriptInterface public void post(String message){
@@ -169,6 +241,24 @@ public final class MainActivity extends Activity implements LinkService.Screen {
                     if(service==null&&!"sync".equals(kind)){event(Wire.obj("k","toast","text","Aguarde a conexão iniciar.").toString());return;}
                     if(service==null)return;
                     switch(kind){
+                        case "dictate":dictate(cmd);break;
+                        case "capture":if("photo".equals(cmd.optString("type")))service.command(cmd);break;
+                        case "copy":{
+                            String id=cmd.getString("id"), text=cmd.getString("text");
+                            if(!foreground||!id.matches("[a-f0-9]{32}")||text.isEmpty()||text.length()>5000||text.indexOf('\0')>=0)return;
+                            getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("Synko",text));
+                            event(Wire.obj("k","copied","id",id).toString());
+                            break;
+                        }
+                        case "open-link":{
+                            String value=cmd.getString("url");
+                            if(!foreground||value.length()>8192||value.indexOf('\\')>=0||value.matches("(?s).*[\\x00-\\x20\\x7f].*"))return;
+                            java.net.URI target=new java.net.URI(value);
+                            if(!("https".equals(target.getScheme())||"http".equals(target.getScheme()))||
+                                target.getHost()==null||target.getRawUserInfo()!=null||target.getPort()>65535)return;
+                            startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(value)).addCategory(Intent.CATEGORY_BROWSABLE));
+                            break;
+                        }
                         case "pick":
                             Session peer=service.active;
                             if(peer!=null&&peer.sid.equals(cmd.optString("sid")))select(cmd.optString("type"));break;
@@ -176,14 +266,26 @@ public final class MainActivity extends Activity implements LinkService.Screen {
                         case "direct":requestDirect();break;
                         case "wifi":startActivity(new Intent(Settings.ACTION_WIFI_SETTINGS));break;
                         case "downloads":startActivity(new Intent(android.app.DownloadManager.ACTION_VIEW_DOWNLOADS));break;
+                        case "notification-settings":
+                            if(foreground)startActivity(service.alerts.settings());
+                            break;
+                        case "notification-test":
+                            if(foreground)service.alerts.show(Arrival.test());
+                            break;
                         case "pref":
                             String k=cmd.optString("key"),value=cmd.optString("value");
+                            if(k.matches("alerts|previews")&&value.matches("on|off")){
+                                service.prefs.edit().putString("pref."+k,value).apply();
+                                if("off".equals(value))service.alerts.clear();
+                                preferences();break;
+                            }
                             if(k.matches("color|accent|motion")&&value.length()<15)service.prefs.edit().putString("pref."+k,value).apply();
                             if("color".equals(k))bars(value);
                             break;
                         default:
                             if("sync".equals(kind))preferences();
                             service.command(cmd);
+                            if("sync".equals(kind))openArrival();
                     }
                 }catch(Exception e){if(service!=null)service.toast("Não foi possível abrir essa opção no aparelho.");}
             });
@@ -245,6 +347,16 @@ public final class MainActivity extends Activity implements LinkService.Screen {
     }
     @Override public void onRequestPermissionsResult(int req,String[] permissions,int[] results){
         super.onRequestPermissionsResult(req,permissions,results);
+        if(req==NOTIFICATIONS){alertStatus();return;}
+        if(req==DICTATE){
+            askingMic=false;
+            Dictation job=dictation;
+            if(job==null)return;
+            if(!foreground||!ownPage||!ready||service==null||service.active!=job.peer||!job.peer.connected){cancelDictation();return;}
+            if(results.length==1&&results[0]==PackageManager.PERMISSION_GRANTED)job.start();
+            else dictationUpdate(job,"failed","","denied");
+            return;
+        }
         if(req==MEDIA){resolveMedia(results.length==1&&results[0]==PackageManager.PERMISSION_GRANTED);return;}
         if(req==NEARBY&&service!=null){
             if(results.length>0&&results[0]==PackageManager.PERMISSION_GRANTED)service.direct.start();
@@ -257,9 +369,17 @@ public final class MainActivity extends Activity implements LinkService.Screen {
             if(!"true".equals(result)&&!isFinishing())moveTaskToBack(true);
         });
     }
-    @Override protected void onPause(){if(web!=null)web.onPause();super.onPause();}
-    @Override protected void onResume(){super.onResume();if(web!=null)web.onResume();}
+    @Override protected void onPause(){
+        if(!askingMic&&dictation!=null){cancelDictation();event(Wire.obj("k","suspend").toString());}
+        if(web!=null)web.onPause();super.onPause();
+    }
+    @Override protected void onResume(){
+        super.onResume();
+        if(web!=null)web.onResume();
+        checkAlerts();openArrival();
+    }
     @Override protected void onDestroy(){
+        cancelDictation();
         ready=false;
         if(service!=null&&service.screen==this)service.screen=null;
         if(bound){unbindService(link);bound=false;}

@@ -20,9 +20,17 @@
   mask-image:linear-gradient(transparent,#000 15px,#000 calc(100% - 9px),transparent)}
 .threadIn{max-width:var(--wide);width:100%;min-height:100%;margin:0 auto;padding:14px 0 18px;display:flex;flex-direction:column}
 .datePill{align-self:center;font-size:11.5px;font-weight:690;line-height:1.1;padding:7px 15px;border-radius:25px;margin:8px 0 10px;color:var(--sub);background:rgba(var(--base),.52);box-shadow:var(--glow),0 0 0 .65px var(--line)}
-.message{display:flex;max-width:100%;margin-top:12px;flex:none;transform-origin:bottom left}
-.sent{justify-content:flex-end;transform-origin:bottom right}
-.near{margin-top:5px}
+.message{display:flex;flex-direction:column;align-items:flex-start;max-width:100%;margin-top:5px;flex:none;transform-origin:bottom left}
+.sent{align-items:flex-end;transform-origin:bottom right}
+.near{margin-top:1px}
+.messageLink{color:#075abc;cursor:pointer;text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:3px;overflow-wrap:anywhere;unicode-bidi:isolate;user-select:text}
+.mine .messageLink,[data-theme=night] .messageLink{color:#afd6ff}
+.messageLink:hover,.messageLink:focus-visible{text-decoration-thickness:2px}
+.message .copyMessage{width:34px;height:27px;padding:0;background:transparent;color:var(--muted);border-radius:14px;margin-top:2px;box-shadow:none;flex:none;transition:color .18s,background .18s,transform .18s}
+.message .copyMessage:hover,.message .copyMessage:focus-visible{color:var(--ink);background:var(--line)}
+.message .copyMessage.copied{color:#097445;background:#13a66116}
+[data-theme=night] .message .copyMessage.copied{color:#67e3a5}
+@media(pointer:coarse){.message .copyMessage{width:40px;height:34px}}
 .bubble{max-width:min(80%,600px);padding:12px 16px;font-size:15px;line-height:1.52;letter-spacing:-.008em;position:relative;
   color:var(--ink);box-shadow:var(--glow),0 0 0 .7px var(--line),0 2px 2px #15182005,0 8px 17px -8px #15182013;
   background:linear-gradient(132deg,#ffffffee,#ffffffa6);border-radius:23px 23px 23px 7px}
@@ -101,7 +109,7 @@
 .chip{padding:0 17px}
 .chip .icon{stroke-width:1.95}
 .shortEmoji{width:44px}
-:is(.compact,.expanded,.recording) .quickScroll,.recording .handle{display:none}
+:is(.compact,.expanded) .quickScroll{display:none}
 .expanded .handle{height:13px}
 .expanded .handle span{opacity:0}
 @keyframes chipsUp{from{opacity:0;transform:translateY(7px) scale(.99)}}
@@ -117,27 +125,25 @@
 .disconnected span{display:flex;align-items:center;gap:9px;color:var(--sub);font-size:13px}
 .disconnected .primary{min-height:41px;font-size:13px}
 /* Captura e escuta */
-.recording .entry,.recording .composerTools{display:none}
-.recordBar{display:flex;flex-direction:column;justify-content:center;gap:9px;min-height:97px;padding:0 1px;animation:chipsUp .26s var(--ease)}
-.recordStatus,.recordRow,.voiceIn{display:flex;align-items:center;gap:11px;min-width:0}
-.recordStatus{font-size:13px;font-weight:690;padding:6px 10px;min-height:44px}
-.recordStatus time{font-size:13px;margin-left:auto;font-variant-numeric:tabular-nums;color:var(--sub)}
-.recordRow .disc,.recordRow .primary{height:44px;min-height:44px}
-.recordRow .stopRec{color:#fff;background:var(--pulse);box-shadow:0 0 0 5px #ee4a511c}
-.stopRec svg{fill:currentColor}
-.beat{width:9px;height:9px;border-radius:50%;background:var(--pulse);position:relative}
-.beat:before{content:"";position:absolute;inset:0;border-radius:50%;box-shadow:0 0 0 1px var(--pulse);animation:pulse 1.4s infinite ease-out}
-@keyframes pulse{to{opacity:0;transform:scale(2.3)}}
+.voiceIn{display:flex;align-items:center;gap:11px;min-width:0}
+.composer.dictating .composerTools,.writeArea:has(.dictating) .quickScroll{pointer-events:none;opacity:.42}
+.composer.dictating .sendBtn{visibility:hidden}
+.composer .cancelMic{color:var(--sub);background:var(--line);width:36px;height:36px}
+.composer .micBtn[data-phase=live]{background:#d33443;color:white;box-shadow:0 0 0 4px #e4435222}
+.micBtn[data-phase=live] svg{fill:currentColor}
+.micBtn[data-phase=live]:before{content:"";position:absolute;inset:-1px;border-radius:50%;border:1.5px solid #d33443;animation:micPulse 1.5s ease-out infinite}
+@keyframes micPulse{to{opacity:0;transform:scale(1.3)}}
+.micBtn[data-phase=working]{background:var(--deep);color:var(--onDeep)}
 .level{display:flex;gap:3px;align-items:center;justify-content:center;min-width:0;flex:1;height:36px;overflow:hidden}
 .level i{display:block;height:4px;flex:1 0 1px;max-width:5px;border-radius:5px;background:var(--accent);transition:height .085s linear}
-.voiceBubble .disc,.voiceBubble .play,.recordRow .play{width:41px;height:41px}
+.voiceBubble .disc,.voiceBubble .play{width:41px;height:41px}
 .voiceIn .clipTime{font-size:12px;color:var(--sub);font-variant-numeric:tabular-nums}
 .voiceIn .level{gap:2px}
 .voiceIn .level i{opacity:.32}
 .voiceIn .level .played{opacity:1}
 .voiceIn .icon{stroke-width:2}
-.voiceIn .play,.recordRow .play{background:var(--deep);color:var(--onDeep)}
-.voiceIn .play .icon,.recordRow .play .icon{fill:currentColor}
+.voiceIn .play{background:var(--deep);color:var(--onDeep)}
+.voiceIn .play .icon .icon{fill:currentColor}
 .voiceIn .level{color:var(--ink)}
 .voiceIn .infoBtn{background:none;box-shadow:none;width:32px}
 .spin{animation:spin .95s linear infinite}
@@ -180,6 +186,10 @@
 .themes{margin-bottom:4px;border-radius:22px}
 .themes button{min-height:45px;font-size:14px;gap:8px}
 .settingRow{padding:9px 5px}
+.traySetting small,.notificationSetting small{display:block;color:var(--sub);font-size:12px;font-weight:520;line-height:1.5;margin-top:4px;max-width:42ch}
+.traySetting .toggle,.notificationSetting .toggle{flex:none;align-self:flex-start}
+.notificationSetting+.notificationSetting{border-top:1px solid var(--line);border-radius:0;padding-top:16px;margin-top:6px}
+.modal-notifications .hint{font-size:13px;line-height:1.5;padding:12px 14px;background:rgba(var(--fg),.045);border-radius:16px;margin-bottom:16px}
 .dots{display:flex;align-items:center;gap:9px}
 .dots button{border-radius:50%;width:30px;height:30px;box-shadow:inset 0 1px 2px #fff9,0 0 0 .8px var(--rim)}
 .dots button[aria-pressed=true]{outline:1.5px solid var(--ink);outline-offset:3px}
@@ -315,7 +325,6 @@
   .chatTop{min-height:56px;padding-block:7px}
   .composer.glass{gap:1px;border-radius:27px;padding:6px 9px 8px}
   .composerTools .disc,.sendBtn{width:40px;height:40px}
-  .recordBar{gap:2px;min-height:88px}
   .moreShelf{position:absolute;top:auto;bottom:calc(100% + 7px);left:0;max-height:calc(100vh - 175px);min-height:70px;z-index:4}
   .modal{max-height:calc(100dvh - 15px)}
   .joined{margin:0}
@@ -331,9 +340,6 @@
   .composerTools{gap:3px}
   .composerTools .tool:not(.sendBtn){display:none}
   .composer:not(.writing) .composerTools .sendBtn{display:none}
-  .recording .composer.glass{display:block}
-  .recordStatus{min-height:32px}
-  .recordBar{min-height:76px}
   .moreShelf{max-height:calc(100dvh - 122px)}
   .homeTop{padding-block:6px}.brand{font-size:22px}
   .bottomNav{height:50px}.bottomNav button{font-size:10px;gap:2px}
