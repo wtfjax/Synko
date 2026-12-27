@@ -11,6 +11,8 @@
 
 O Synko conecta **Android, iPhone, Windows, macOS e Linux**. Também dá para ligar dois aparelhos do mesmo sistema. Cada conversa guarda um vínculo próprio. Você pode começar no iPhone, enviar para o Android e receber uma resposta pela mesma conexão, sem passar pelo PC.
 
+> **O código aparece só no PC?** [Baixe o Synko Teste para Android](https://github.com/wtfjax/Synko/releases/download/v0.7.0-rede.1/Synko-Teste-Android.apk) e use o Synko que já está no Windows. A prévia abre como outro aplicativo, com histórico separado. Feche o Synko original do celular antes de conectar. [Veja o passo a passo](docs/pareamento-android.md) ou [acesse os downloads](https://synko-app.vercel.app/#downloads).
+
 ![Synko 0.7.0 com uma conversa de exemplo no Windows e os ajustes de notificações no Android.](docs/conversa-0.7.0.png)
 
 [Guia rápido](docs/Guia-0.7.0.txt) · [Instalação nos computadores](desktop/USO.txt) · [Instalação no iPhone](ios/README.md) · [Código e testes](#desenvolvimento)

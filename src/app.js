@@ -31,6 +31,7 @@ function size(n) {
   return (n/1024**i).toLocaleString('pt-BR',{maximumFractionDigits:i?1:0})+' '+['B','KB','MB','GB'][i];
 }
 const online=()=>state.state==='online';
+const pendingPair=()=>state.state==='pair'&&typeof state.code==='string'&&/^\d{8}$/.test(state.code);
 const active=m=>['queued','waiting','running','paused'].includes(m.s);
 const files=()=>items.filter(m=>m.kind==='file');
 const hasThread=()=>state.known||online()||items.length;
@@ -73,12 +74,25 @@ function modal(name,title,content='',cls=''){
   sheet=name;
   dialog.innerHTML=`<div class="modalHead"><h2 id="modal-title" tabindex="-1">${esc(title)}</h2>${name==='pair'?'':tool('close','Fechar','x')}</div>${content}`;
   dialog.className='modal modal-'+name+' '+cls;
-  if(!dialog.open)dialog.showModal();
+  if(!dialog.open){
+    try{dialog.showModal();delete dialog.dataset.fallback;app.inert=false;}
+    catch(err){
+      // A WebView that is being resumed can temporarily reject showModal.
+      // Keep the comparison and both explicit choices available in the page.
+      if(name!=='pair')throw err;
+      dialog.setAttribute('open','');
+      dialog.dataset.fallback='pair';
+      app.inert=true;
+    }
+  }
   dialog.scrollTop=0;$('#modal-title').focus({preventScroll:true});
 }
 function close(){
   if(sheet==='camera')releaseCamera();
-  if(dialog.open)dialog.close();
+  if(dialog.open){
+    if(typeof dialog.close==='function')dialog.close();else dialog.removeAttribute('open');
+  }
+  if(dialog.dataset.fallback){delete dialog.dataset.fallback;app.inert=false;}
   sheet='';selectedId='';dialog.replaceChildren();
 }
 function page() {
@@ -301,16 +315,26 @@ function requestPhotos(){
 }
 
 function pair(){
-  const code=state.code||'',approved=confirming===code;
-  if(!/^\d{8}$/.test(code))return;
+  if(!pendingPair())return;
+  const code=state.code,approved=confirming===code||state.approved===true;
   modal('pair','Confirmar conexão',`<div class="centerCopy">
     ${joined()}<h3>${esc(peerName())}</h3>
-    <p>Confira se o mesmo código aparece nos dois aparelhos.</p></div>
-    <div class="verifyCode" aria-label="Código de comparação">${code.slice(0,4)} ${code.slice(4)}</div>
-    <p class="hint">Depois de confirmar, este aparelho poderá enviar e receber arquivos automaticamente com o Synko aberto.</p>
-    ${approved?`<p class="waitingFor">${ico('clock-3',17)} Aguardando o outro aparelho…</p>`:''}
+    ${approved?`<p class="waitingFor" role="status">${ico('clock-3',17)} Aguardando o outro aparelho…</p>`:'<p>Compare os oito dígitos nas duas telas.</p>'}</div>
+    <div class="verifyCode" dir="ltr" aria-label="Código de comparação">${code.slice(0,4)} ${code.slice(4)}</div>
+    <p class="hint">Após a confirmação, os aparelhos poderão trocar arquivos automaticamente com o Synko aberto.</p>
     <div class="actions">${action('reject',approved?'Cancelar':'Recusar',null)}
     ${approved?'':action('approve','Código igual','check','primary')}</div>`);
+}
+// Acknowledge only a complete, visible code with a way to refuse it. The
+// Android activity will provide a native prompt if the page cannot do so.
+function pairDisplayed(){
+  if(!pendingPair()||sheet!=='pair'||!dialog.open)return false;
+  const label=$('.verifyCode',dialog);
+  if(!label||label.textContent!==state.code.slice(0,4)+' '+state.code.slice(4)||
+    !$('[data-action="reject"]',dialog)||(!state.approved&&!$('[data-action="approve"]',dialog)))return false;
+  const r=label.getBoundingClientRect(),m=dialog.getBoundingClientRect();
+  return r.width>0&&r.height>0&&r.top>=Math.max(0,m.top)&&r.bottom<=Math.min(window.innerHeight,m.bottom)&&
+    r.left>=0&&r.right<=window.innerWidth&&label.scrollWidth<=label.clientWidth+1;
 }
 function connectionOptions(){
   if(universal)return universalOptions();
@@ -506,6 +530,7 @@ function back(){
 window.synkoBack=back;
 function act(command) {
   const [a,value]=command.split(':');
+  if(pendingPair()&&!['pair','approve','reject','back','close'].includes(a)){pair();return;}
   if(attachOpen&&a!=='more'&&a!=='chips')collapseAttachments();
   if(recording&&['pick','photos','more','emoji','attach','listen','camera','send'].includes(a))return;
   if(recording&&['back','tab','switch','search'].includes(a))discardVoice();
@@ -528,8 +553,11 @@ function act(command) {
     case 'join':post('connect',{ip:value});break;
     case 'scan':post('scan');break;
     case 'wake':close();post('wake');if(!universal&&phone&&!online()&&(!iphone||!state.client))connectionOptions();break;
-    case 'approve':confirming=state.code;post('approve',{code:confirming});pair();break;
-    case 'reject':confirming='';post('reject',{code:state.code});close();break;
+    case 'pair':pair();break;
+    case 'approve':
+      if(!pendingPair()||sheet!=='pair'||!dialog.open||state.approved||confirming===state.code)break;
+      confirming=state.code;post('approve',{code:confirming});pair();break;
+    case 'reject':if(pendingPair()){confirming='';post('reject',{code:state.code});close();}break;
     case 'direct-help':directHelp();break;
     case 'password':passwordSheet();break;
     case 'save-key':case 'auto-key':saveKey(a==='auto-key');break;
@@ -625,9 +653,14 @@ function receive(data){
       if(universal)universalState(old);
       else if(iphone)iconPC=state.client||state.peer==='iPhone'?'smartphone':'laptop';
       const changed=first||old.state!==data.state||old.known!==data.known||old.peer!==data.peer||old.contact!==data.contact||old.sid!==data.sid;
-      if(state.state==='pair'){
-        if(sheet!=='pair'||old.code!==data.code)pair();
-      }else if(sheet==='pair'){close();confirming='';}
+      if(pendingPair()){
+        const retry=data.approved===false&&confirming===data.code;
+        if(old.code!==data.code||retry)confirming='';
+        if(sheet!=='pair'||!dialog.open||old.code!==data.code||old.approved!==data.approved||old.peer!==data.peer||retry)pair();
+      }else{
+        if(sheet==='pair')close();
+        confirming='';
+      }
       if(online()&&!was){
         opened=true;tab='home';if(dialog.open)close();
       }
@@ -637,7 +670,9 @@ function receive(data){
       if(iphone&&sheet==='help-pc'&&!online())iphonePC();
       if(sheet==='direct'&&phone&&old.building!==data.building)directHelp();
       if(sheet==='network'&&!state.direct)close();
-      renderHome();if(changed)renderChat();else page();first=false;break;
+      renderHome();if(changed)renderChat();else page();first=false;
+      if(android&&pendingPair())return pairDisplayed();
+      break;
     }
     case 'sync':{
       items=data.items.filter(valid);
@@ -668,7 +703,8 @@ function receive(data){
     case 'toast':toast(data.text);break;
     case 'dictation':dictationEvent(data);break;
     case 'nativePhoto':if(iphone)iphonePhoto(data);break;
-    case 'group':showNetwork(data);break;
+    // A late response to "Ver rede e senha" must not replace a live code.
+    case 'group':if(!pendingPair())showNetwork(data);break;
     case 'image':{
       if(!items.some(m=>m.id===data.id)||!/^[a-z0-9+/=]+$/i.test(data.data))break;
       const uri='data:image/jpeg;base64,'+data.data;

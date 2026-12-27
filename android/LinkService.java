@@ -17,7 +17,10 @@ import javax.net.ssl.*;
 import static br.com.synko.previa.Wire.*;
 
 public final class LinkService extends Service {
-    interface Screen { void event(String json); }
+    interface Screen {
+        void event(String json);
+        default void onState(JSONObject data){event(data.toString());}
+    }
     final class Connection extends Binder { LinkService get(){ return LinkService.this; } }
     private final Connection binder=new Connection();
     final Handler main=new Handler(Looper.getMainLooper());
@@ -38,6 +41,8 @@ public final class LinkService extends Service {
     volatile Screen screen;
     volatile Identity identity;
     volatile SSLServerSocket listener;
+    private boolean listening,discovering;
+    private long listenAfter;
     volatile DatagramSocket udp;
     volatile String addresses="",groupIp="",groupName="",groupPass="",error="";
     volatile boolean buildingGroup;
@@ -71,35 +76,57 @@ public final class LinkService extends Service {
         background.execute(()->{
             try{
                 LocalFiles.cleanPending(this);
-                identity=new Identity();
-                if(!identity.pin.equals(prefs.getString("identity",""))){
-                    prefs.edit().remove("token").remove("peer").remove("remotePin").remove("lastIP").putString("identity",identity.pin).commit();
+                Identity localIdentity=new Identity();
+                if(!localIdentity.pin.equals(prefs.getString("identity",""))){
+                    prefs.edit().remove("token").remove("peer").remove("remotePin").remove("lastIP").putString("identity",localIdentity.pin).commit();
                 }
                 if(stopped)return;
-                SSLServerSocket l=(SSLServerSocket)identity.context.getServerSocketFactory().createServerSocket();
-                l.setReuseAddress(true);l.bind(new InetSocketAddress("0.0.0.0",PORT),6);
-                listener=l;
-                if(stopped){l.close();return;}
-                background.execute(this::discover);
-                state();
-                while(!stopped){
-                    SSLSocket s=(SSLSocket)l.accept();
-                    if(stopped||!accepting||active!=null||(!trusted()&&!visible)||System.currentTimeMillis()<inviteAfter||!local(s.getInetAddress(),s.getLocalAddress())){
-                        s.close();continue;
-                    }
-                    Session next=new Session(this,s);
-                    synchronized(this){
-                        if(stopped||active!=null||dialing!=null||peers.client()||!accepting||(!trusted()&&!visible)){s.close();continue;}
-                        linkError="";active=next;
-                    }
-                    state();
-                    background.execute(next);
-                }
+                identity=localIdentity;
+                startListener();
             }catch(Exception e){
                 if(!stopped){error="Não foi possível iniciar a conexão local. Feche e abra o Synko.";state();}
             }
         });
         pulse.scheduleAtFixedRate(this::maintain,0,3,TimeUnit.SECONDS);
+    }
+    // Receiving on the fixed port and starting an outgoing connection are
+    // independent. A temporary bind error must not hide an outgoing session.
+    private synchronized void startListener(){
+        if(stopped||identity==null||listening||SystemClock.elapsedRealtime()<listenAfter)return;
+        listening=true;
+        background.execute(this::listen);
+    }
+    private void listen(){
+        try(SSLServerSocket l=(SSLServerSocket)identity.context.getServerSocketFactory().createServerSocket()){
+            l.setReuseAddress(true);l.bind(new InetSocketAddress("0.0.0.0",PORT),6);
+            listener=l;
+            if(stopped)return;
+            error="";
+            startDiscovery();
+            state();
+            while(!stopped){
+                SSLSocket s=(SSLSocket)l.accept();
+                if(stopped||!accepting||active!=null||(!trusted()&&!visible)||System.currentTimeMillis()<inviteAfter||!local(s.getInetAddress(),s.getLocalAddress())){
+                    s.close();continue;
+                }
+                Session next=new Session(this,s);
+                synchronized(this){
+                    if(stopped||active!=null||dialing!=null||peers.client()||!accepting||(!trusted()&&!visible)){s.close();continue;}
+                    linkError="";active=next;
+                }
+                state();
+                background.execute(next);
+            }
+        }catch(Exception e){
+            if(!stopped)error="Este aparelho não está recebendo conexões. Feche outra cópia do Synko se estiver aberta. Tentaremos de novo em instantes.";
+        }finally{
+            synchronized(this){
+                listener=null;
+                listening=false;
+                listenAfter=SystemClock.elapsedRealtime()+6000;
+            }
+            if(!stopped)state();
+        }
     }
     private Notification notification(){
         PendingIntent open=PendingIntent.getActivity(this,0,new Intent(this,MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
@@ -126,6 +153,12 @@ public final class LinkService extends Service {
         if(stopped)return;
         try{
             Session c=active;
+            if(visible&&accepting&&c==null){
+                if(listener==null)startListener();
+                else if(udp==null)startDiscovery();
+            }
+            // Replay a lost WebView event without repeating notifications.
+            if(visible&&c!=null&&c.waiting)refreshScreen();
             if(c!=null&&c.connected)c.heartbeat();
             if(c!=null&&!c.connected&&System.currentTimeMillis()-c.begun>105000)c.shutdown();
             if(!visible&&c==null&&System.currentTimeMillis()-lastVisible>120000&&!buildingGroup&&groupName.isEmpty())main.post(this::stopSelf);
@@ -153,13 +186,18 @@ public final class LinkService extends Service {
             }
         }catch(Exception ignored){}
     }
+    private synchronized void startDiscovery(){
+        if(stopped||listener==null||discovering)return;
+        discovering=true;
+        background.execute(this::discover);
+    }
     void discover(){
         byte[] buf=new byte[160];long bucket=0;int amount=0;
         try(DatagramSocket ds=new DatagramSocket(null)){
             ds.setReuseAddress(false);ds.setBroadcast(true);ds.bind(new InetSocketAddress("0.0.0.0",DISCOVERY));udp=ds;
             while(!stopped){
                 DatagramPacket p=new DatagramPacket(buf,buf.length);ds.receive(p);
-                if(!accepting||active!=null||dialing!=null||peers.client()||(!visible&&!trusted()))continue;
+                if(listener==null||!accepting||active!=null||dialing!=null||peers.client()||(!visible&&!trusted()))continue;
                 String req=new String(p.getData(),0,p.getLength(),StandardCharsets.US_ASCII);
                 if(!req.matches("SYNKO\\?1:[0-9a-f]{32}"))continue;
                 long now=System.currentTimeMillis()/1000;
@@ -170,6 +208,7 @@ public final class LinkService extends Service {
                 ds.send(new DatagramPacket(resp,resp.length,p.getAddress(),p.getPort()));
             }
         }catch(Exception ignored){/* A entrada de IP continua disponível. */}
+        finally{synchronized(this){udp=null;discovering=false;}}
     }
     boolean trusted(){return prefs.contains("token")&&prefs.contains("peer");}
     String token(){return prefs.getString("token","");}
@@ -179,7 +218,11 @@ public final class LinkService extends Service {
             .putString("remotePin",pin).putString("lastIP",owner.host).commit());
     }
     synchronized void connect(String ip,boolean retry){
-        if(stopped||!visible||identity==null||active!=null||dialing!=null||pendingSlot!=null)return;
+        if(stopped||!visible||active!=null||dialing!=null||pendingSlot!=null)return;
+        if(identity==null){
+            if(!retry)toast(error.isEmpty()?"O Synko ainda está iniciando. Tente novamente em instantes.":error);
+            return;
+        }
         if(retry&&(!accepting||!peers.client()||!peers.ip().equals(ip)))return;
         if(trusted()&&!peers.client()){toast("Esse vínculo aguarda a conexão do outro aparelho.");return;}
         retryAt=System.currentTimeMillis()+10000;
@@ -237,25 +280,41 @@ public final class LinkService extends Service {
     }
     void event(JSONObject e){Screen s=screen;if(s!=null&&!stopped)s.event(e.toString());}
     void toast(String text){event(obj("k","toast","text",text));}
+    boolean canConfirm(Session c){
+        return c!=null&&c==active&&visible&&accepting&&!stopped&&!c.closing&&!c.connected&&c.waiting&&c.code.matches("[0-9]{8}");
+    }
     JSONObject snapshot(){
         Session c=active;
-        boolean online=c!=null&&c.connected;
-        String status=!error.isEmpty()?"error":!accepting?"off":online?"online":c!=null&&c.waiting?"pair":c!=null||dialing!=null?"connecting":listener==null?"starting":"idle";
+        boolean online=accepting&&!stopped&&c!=null&&c.connected&&!c.closing;
+        boolean pair=canConfirm(c);
+        boolean busy=c!=null||dialing!=null;
+        String status=stopped||!accepting?"off":online?"online":pair?"pair":busy?"connecting":
+            !error.isEmpty()?"error":listener==null?"starting":"idle";
+        String problem=busy||!accepting||stopped?"":!linkError.isEmpty()?linkError:error;
         return obj("k","state","state",status,"known",trusted(),"self",name,"platform","Android",
-            "peer",c!=null&&(online||c.waiting)?c.peer:prefs.getString("peer",""),
+            "peer",online||pair?c.peer:prefs.getString("peer",""),
             "client",c!=null?c.client:dialing!=null||peers.client(),"sid",online?c.sid:"",
             "contact",peers.slot,"contacts",peers.others(),
-            "ip",c!=null?c.host:peers.ip(),"addr",addresses,"code",c!=null&&c.waiting?c.code:"",
-            "mode",online&&(c.localIp.equals(groupIp)||c.remoteDirect)?"Wi-Fi Direct":"Wi-Fi local","error",error.isEmpty()?linkError:error,
+            "ip",c!=null?c.host:peers.ip(),"addr",addresses,"code",pair?c.code:"","approved",pair&&c.accepted,
+            "receiveUnavailable","error".equals(status)&&identity!=null&&listener==null,
+            "mode",online&&(c.localIp.equals(groupIp)||c.remoteDirect)?"Wi-Fi Direct":"Wi-Fi local","error",problem,
             "direct",groupName,"groupIp",groupIp,"building",buildingGroup,"customPass",password.custom());
     }
+    void refreshScreen(){
+        // Read the live state on the UI thread. Never enqueue an old
+        // 'connecting' snapshot behind a newer 'pair' or 'online' snapshot.
+        if(stopped||screen==null)return;
+        if(Looper.myLooper()!=main.getLooper()){main.post(this::refreshScreen);return;}
+        Screen current=screen;
+        if(current!=null&&!stopped)current.onState(snapshot());
+    }
     void state(){
-        event(snapshot());
+        refreshScreen();
         if(!stopped)try{getSystemService(NotificationManager.class).notify(802,notification());}catch(Exception ignored){}
     }
     void sync(){
         synchronized(book){event(obj("k","sync","items",new JSONArray(messages.values())));}
-        event(snapshot());
+        refreshScreen();
     }
     void groupStatus(){event(obj("k","group","ssid",groupName,"pass",groupPass,"addr",groupIp));}
     void quitSession(Session session){
@@ -472,7 +531,11 @@ public final class LinkService extends Service {
             case "forget":forget();break;
             case "erase":clearHistory();break;
             case "approve":case "reject":
-                if(s!=null&&s.waiting&&s.code.equals(cmd.optString("code")))s.decide("approve".equals(k));break;
+                if(canConfirm(s)&&s.code.equals(cmd.optString("code"))){
+                    s.decide("approve".equals(k));
+                    refreshScreen();
+                }
+                break;
             case "details":groupStatus();break;
             case "password":
                 if(!visible||!cmd.has("value"))return;
@@ -480,7 +543,7 @@ public final class LinkService extends Service {
                     boolean ok=false;
                     try{ok=password.store(cmd.getString("value"));}catch(Exception ignored){}
                     event(obj("k","password","ok",ok,"customPass",password.custom()));
-                    if(ok)event(snapshot());
+                    if(ok)refreshScreen();
                 });
                 break;
             case "direct-off":direct.stop();break;
@@ -499,8 +562,10 @@ public final class LinkService extends Service {
         synchronized(this){endDial();}
         if(active!=null)active.shutdown();
         if(direct!=null)direct.close();
-        if(listener!=null)try{listener.close();}catch(Exception ignored){}
-        if(udp!=null)udp.close();
+        SSLServerSocket incoming=listener;
+        if(incoming!=null)try{incoming.close();}catch(Exception ignored){}
+        DatagramSocket discovery=udp;
+        if(discovery!=null)discovery.close();
         synchronized(this){if(wifiLock!=null&&wifiLock.isHeld())wifiLock.release();}
         if(wake!=null&&wake.isHeld())wake.release();
         pulse.shutdownNow();background.shutdownNow();prepare.shutdownNow();

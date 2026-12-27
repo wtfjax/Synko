@@ -28,7 +28,8 @@ public final class MainActivity extends Activity implements LinkService.Screen {
     private WebView web;
     private FrameLayout frame;
     private LinkService service;
-    private boolean foreground,bound,ready,ownPage;
+    private boolean foreground,bound,ready,ownPage,resumed;
+    private final PairingPrompt pairing=new PairingPrompt(this);
     private final ServiceConnection link=new ServiceConnection(){
         public void onServiceConnected(ComponentName name,IBinder binder){
             service=((LinkService.Connection)binder).get();
@@ -38,6 +39,7 @@ public final class MainActivity extends Activity implements LinkService.Screen {
         }
         public void onServiceDisconnected(ComponentName name){
             cancelDictation();
+            pairing.clear();
             service=null;
             event(Wire.obj("k","state","state","error","error","Reabra o Synko para iniciar a conexão.").toString());
         }
@@ -113,11 +115,18 @@ public final class MainActivity extends Activity implements LinkService.Screen {
         foreground=false;if(service!=null)service.setVisible(false);super.onStop();
     }
     @Override public void event(String json){
-        runOnUiThread(()->{
-            if(web==null||!ready||!ownPage)return;
-            String safe=JSONObject.quote(json).replace("\u2028","\\u2028").replace("\u2029","\\u2029");
-            web.evaluateJavascript("window.synkoReceive&&window.synkoReceive(JSON.parse("+safe+"))",null);
-        });
+        runOnUiThread(()->deliver(json,null));
+    }
+    @Override public void onState(JSONObject data){
+        Session current=service==null?null:service.active;
+        boolean show=foreground&&resumed&&"pair".equals(data.optString("state"))&&
+            current!=null&&current.code.equals(data.optString("code"))&&service.canConfirm(current);
+        deliver(data.toString(),pairing.observe(show?current:null));
+    }
+    private void deliver(String json,ValueCallback<String> shown){
+        if(web==null||!ready||!ownPage)return;
+        String safe=JSONObject.quote(json).replace("\u2028","\\u2028").replace("\u2029","\\u2029");
+        web.evaluateJavascript("window.synkoReceive&&window.synkoReceive(JSON.parse("+safe+"))",shown);
     }
     private void bars(String color){
         boolean light=!"night".equals(color);
@@ -154,6 +163,8 @@ public final class MainActivity extends Activity implements LinkService.Screen {
     }
     private void checkAlerts(){
         if(service==null||!ready||!foreground||!service.alerts.enabled())return;
+        Session session=service.active;
+        if(session!=null&&!session.connected&&!session.closing)return;
         if(Build.VERSION.SDK_INT>=33&&!service.prefs.getBoolean("askedAlerts",false)&&
             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED&&
             !askingMic&&pending==null){
@@ -370,16 +381,21 @@ public final class MainActivity extends Activity implements LinkService.Screen {
         });
     }
     @Override protected void onPause(){
+        resumed=false;pairing.clear();
         if(!askingMic&&dictation!=null){cancelDictation();event(Wire.obj("k","suspend").toString());}
         if(web!=null)web.onPause();super.onPause();
     }
     @Override protected void onResume(){
         super.onResume();
+        resumed=true;
         if(web!=null)web.onResume();
+        // A system dialog may pause only the WebView, without a new onStart.
+        if(service!=null&&foreground)service.refreshScreen();
         checkAlerts();openArrival();
     }
     @Override protected void onDestroy(){
         cancelDictation();
+        pairing.clear();
         ready=false;
         if(service!=null&&service.screen==this)service.screen=null;
         if(bound){unbindService(link);bound=false;}

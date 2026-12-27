@@ -162,6 +162,15 @@
   overflow:hidden auto;overscroll-behavior:contain;scrollbar-width:none;padding:23px;border:none;outline:none;border-radius:32px;
   color:var(--ink);background:var(--sheet);box-shadow:var(--glow),var(--sheet-shadow);backdrop-filter:blur(36px) saturate(80%)}
 .modal[open]{animation:openCard .3s var(--spring)}
+.modal-pair[data-fallback][open]{display:block;z-index:110;box-shadow:0 0 0 100vmax #10141a66,var(--sheet-shadow)}
+.modal-pair .verifyCode{white-space:nowrap;letter-spacing:.07em;font-size:clamp(20px,7.7vw,36px)}
+.modal-pair .centerCopy h3{overflow-wrap:anywhere}
+@media(max-height:560px){
+  .modal-pair .joined{display:none}
+  .modal-pair .modalHead{margin-bottom:8px}
+  .modal-pair .verifyCode{margin:8px 0;padding:8px 4px}
+  .modal-pair .actions{margin-top:10px}
+}
 .modal::backdrop{background:#0e11172b;backdrop-filter:blur(5px);animation:fade .18s ease}
 [data-theme=night] .modal::backdrop{background:#0008}
 @keyframes openCard{from{transform:translateY(14px) scale(.96);opacity:.1}}
@@ -223,6 +232,7 @@
 .verifyCode{font-weight:790;font-size:clamp(25px,8vw,36px);letter-spacing:.095em;text-align:center;font-variant-numeric:tabular-nums;margin:16px auto;background:var(--disc);box-shadow:var(--disc-shadow);border-radius:19px;padding:13px 5px}
 .verified,.waitingFor{justify-content:center;margin:15px auto;font-size:13px;font-weight:680;color:var(--accent)}
 .waitingFor{font-weight:550}
+.modal-pair .centerCopy .waitingFor{margin:0;color:var(--accent);font-weight:650}
 .hash{margin:12px 0 18px;padding:12px 17px;background:rgba(var(--fg),.045);border-radius:15px;font-size:13px}
 .hash summary{cursor:pointer}
 .hash code{display:block;overflow-wrap:anywhere;user-select:text;padding:7px 0}
@@ -333,6 +343,15 @@
   .noChat p{font-size:13px}
   .noChat .avatar{width:48px;height:48px}
   .noChat .avatar svg{width:25px}
+}
+@media(max-height:420px){
+  .modal.modal-pair{padding-block:12px;max-height:calc(100% - 12px);max-height:calc(100dvh - 12px)}
+  .modal-pair .modalHead{margin-bottom:5px}
+  .modal-pair .modalHead h2{font-size:19px}
+  .modal-pair .centerCopy h3{font-size:17px;margin:3px 0}
+  .modal-pair .centerCopy p,.modal-pair .hint{font-size:13px;line-height:1.35}
+  .modal-pair .verifyCode{font-size:clamp(20px,7.7vw,29px);line-height:1.2;padding:6px 4px}
+  .modal-pair .waitingFor,.modal-pair .actions{margin:7px 0 0}
 }
 @media(max-height:385px){
   .chatTop{min-height:46px;padding-block:3px}

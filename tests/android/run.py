@@ -59,10 +59,12 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--platform', type=Path, required=True, help='Android SDK platforms/android-35 directory')
     parser.add_argument('--cache', type=Path, default=BUILD / 'robolectric')
+    parser.add_argument('--classes', type=Path, default=BUILD / 'android-07' / 'classes',
+                        help='Directory of compiled Android application classes')
     parser.add_argument('--fetch', action='store_true', help='Allow fetching missing pinned test dependencies')
     options = parser.parse_args()
     cache = options.cache.resolve()
-    classes = BUILD / 'android-07' / 'classes'
+    classes = options.classes.resolve()
     sdk = options.platform.resolve() / 'android.jar'
     if not sdk.is_file() or not (classes / 'br/com/synko/previa/LocalAlerts.class').is_file():
         parser.error('Check --platform and build the Android package first')
@@ -72,13 +74,15 @@ def main():
         work = Path(temp)
         cp = os.pathsep.join(map(str, [work, classes, sdk, *dependencies(cache, work, options.fetch)]))
         subprocess.run([java / 'javac', '-J-Xmx140m', '-encoding', 'UTF-8', '-proc:none',
-                        '-cp', cp, '-d', work, HERE / 'LocalAlertsTest.java'], check=True)
+                        '-cp', cp, '-d', work, HERE / 'LocalAlertsTest.java',
+                        HERE / 'PairingTest.java'], check=True)
         for api in (29, 35):
             print('Android API', api, flush=True)
             subprocess.run([java / 'java', '-Xmx256m', '-XX:ActiveProcessorCount=2', '-XX:+UseSerialGC',
                             '-Dfile.encoding=UTF-8', '-Drobolectric.offline=true',
                             f'-Drobolectric.enabledSdks={api}', f'-Drobolectric.dependency.dir={cache}',
-                            '-cp', cp, 'org.junit.runner.JUnitCore', 'br.com.synko.previa.LocalAlertsTest'],
+                            '-cp', cp, 'org.junit.runner.JUnitCore', 'br.com.synko.previa.LocalAlertsTest',
+                            'br.com.synko.previa.PairingTest'],
                            check=True, cwd=work, timeout=180)
 
 

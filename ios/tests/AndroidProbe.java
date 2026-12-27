@@ -109,6 +109,27 @@ public final class AndroidProbe {
         InetAddress loop=InetAddress.getByName("127.0.0.1");
         try(SSLServerSocket ln=(SSLServerSocket)tls.getServerSocketFactory().createServerSocket(0,1,loop)){
             ln.setSoTimeout(8000);
+            for(boolean refusedByServer:new boolean[]{true,false}){
+                LinkService caller=new LinkService(),receiver=new LinkService();
+                receiver.identity.pin=pin;
+                SSLSocket sock=(SSLSocket)Wire.clientFactory("").createSocket(loop,ln.getLocalPort());
+                Session server=receiver.active=new Session(receiver,(SSLSocket)ln.accept());
+                Session client=caller.active=new Session(caller,sock,true);
+                Thread ta=new Thread(client),tb=new Thread(server);tb.start();ta.start();
+                try{
+                    until(()->server.waiting&&client.waiting,"Aguardando as duas confirmações");
+                    Wire.require(server.code.equals(client.code));
+                    if(refusedByServer)server.decide(false);
+                    else{
+                        client.decide(true);
+                        Thread.sleep(650); // server is waiting for its local confirmation
+                        Wire.require(client.waiting&&!server.connected&&!client.connected);
+                        client.decide(false);
+                    }
+                    ta.join(4000);tb.join(4000);
+                    Wire.require(!ta.isAlive()&&!tb.isAlive()&&!caller.trusted()&&!receiver.trusted());
+                }finally{server.shutdown();client.shutdown();}
+            }
             for(int round=0;round<2;round++){
                 SSLSocket sock=(SSLSocket)Wire.clientFactory(a.prefs.pin).createSocket(loop,ln.getLocalPort());
                 Session server=b.active=new Session(b,(SSLSocket)ln.accept());
@@ -117,7 +138,11 @@ public final class AndroidProbe {
                 if(round==0){
                     until(()->server.waiting&&client.waiting,"Android ↔ Android");
                     Wire.require(server.code.equals(client.code)&&server.code.length()==8);
-                    server.decide(true);client.decide(true);
+                    Thread.sleep(800);
+                    client.decide(true);
+                    Thread.sleep(600);
+                    Wire.require(client.waiting&&!client.connected&&!server.connected);
+                    server.decide(true);
                 }
                 until(()->server.connected&&client.connected,"Androids conectados");
                 String text="Cliente "+round,reply="Resposta "+round;

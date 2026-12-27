@@ -39,6 +39,26 @@ final class Session implements Runnable {
         localIp=socket.getLocalAddress().getHostAddress();
     }
     void decide(boolean ok){accepted=ok;consent.countDown();if(!ok)shutdown();}
+    // At these two points the peer cannot send another frame until we
+    // confirm. Watch for a closed connection while the person compares
+    // the digits, instead of showing a stale code for the full timeout.
+    private boolean awaitConsent(long milliseconds)throws Exception{
+        long end=System.nanoTime()+TimeUnit.MILLISECONDS.toNanos(milliseconds);
+        int timeout=socket.getSoTimeout();
+        try{
+            socket.setSoTimeout(250);
+            while(!closing&&consent.getCount()!=0){
+                long left=end-System.nanoTime();
+                if(left<=0)return false;
+                if(consent.await(Math.min(left,TimeUnit.MILLISECONDS.toNanos(150)),TimeUnit.NANOSECONDS))break;
+                try{wire.in.read();return false;}
+                catch(java.net.SocketTimeoutException waitingForUser){/* Still connected. */}
+            }
+            return accepted&&!closing;
+        }finally{
+            if(!socket.isClosed())socket.setSoTimeout(timeout);
+        }
+    }
     void handshake()throws Exception{
         wire=new Wire(socket,client);
         if(client){clientHandshake();}else{serverHandshake();}
@@ -67,13 +87,17 @@ final class Session implements Runnable {
         require(auth.opt("pair") instanceof Boolean&&auth.getBoolean("pair")==fresh);
         socket.setSoTimeout(90000);
         if(fresh){
-            require(app.visible&&!closing&&app.active==this);
+            // connect() already required a visible app when the user dialled.
+            // An app switch before "auth" must not drop that outgoing request.
+            // LinkService.canConfirm gates both display and consent until
+            // the user returns. The original deadline still applies.
+            require(app.accepting&&!closing&&app.active==this);
             code=digits(transcript);waiting=true;app.state();
-            require(consent.await(87,TimeUnit.SECONDS)&&accepted&&!closing);
-            waiting=false;
+            require(awaitConsent(87000));
         }
         wire.send(obj("k","confirm"));
         JSONObject ready=wire.expect("ready");
+        waiting=false;
         String shared=fresh?get(ready,"token",64):old;
         require(shared.matches("[0-9a-f]{64}")&&!closing&&app.active==this&&app.accepting);
         socket.setSoTimeout(10000);
@@ -110,7 +134,7 @@ final class Session implements Runnable {
         socket.setSoTimeout(90000);
         wire.expect("confirm");
         if(fresh){
-            require(consent.await(Math.max(1,90000-(System.currentTimeMillis()-begun)),TimeUnit.MILLISECONDS)&&accepted&&!closing);
+            require(awaitConsent(Math.max(1,90000-(System.currentTimeMillis()-begun))));
             waiting=false;
         }
         String token=known?oldToken:random(32);

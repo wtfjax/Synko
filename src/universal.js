@@ -7,14 +7,16 @@ function addressLines(){
 }
 function localTile(){
   const a=addressLines(),off=state.state==='off',ready=online(),progress=state.state==='connecting';
-  const title=ready?'Conectado':off?'Pausado':progress?'Conectando…':state.known?'Aguardando':a[0]||'Sem rede';
-  const hint=ready?state.mode:off?'Conexão local':progress?state.ip:state.known?peerName():ownName();
-  const verb=ready?'Detalhes':off?'Ativar':progress?'Cancelar':state.direct?'Ver rede e senha':a.length?'Ver meu IP':'Como conectar';
-  const op=ready?'device':off?'wake':progress?'disconnect':state.direct?'details':'connect';
+  const pending=pendingPair();
+  const limited=state.receiveUnavailable===true,canDial=!state.known||state.client;
+  const title=pending?'Pareamento':limited?'Rede local':ready?'Conectado':off?'Pausado':progress?'Conectando…':state.known?'Aguardando':a[0]||'Sem rede';
+  const hint=pending?peerName():ready?state.mode:off?'Conexão local':progress?state.ip:state.known?peerName():ownName();
+  const verb=pending?'Ver código':limited?(canDial?'Conectar por IP':'Como conectar'):ready?'Detalhes':off?'Ativar':progress?'Cancelar':state.direct?'Ver rede e senha':a.length?'Ver meu IP':'Como conectar';
+  const op=pending?'pair':limited?(canDial?'manual':'connect'):ready?'device':off?'wake':progress?'disconnect':state.direct?'details':'connect';
   return btn(op,verb,`<span class="orbits"><i></i><i></i><i></i><b></b></span><img alt="" class="connectArt" src="${ASSETS.link}">
     <span class="heroCopy"><span class="stationName">${ico(ready?'link-2':iconMe,16)}<span class="clip">${esc(hint)}</span></span>
     <strong dir="ltr" class="clip">${esc(title)}</strong>
-    <span class="heroCta">${ico(ready?'lock-keyhole':off?'power':progress?'x':'wifi',16)}${verb}${a.length>1&&!ready&&!progress&&!off&&!state.direct?' (+'+(a.length-1)+')':''}</span></span>`,'hero station');
+    <span class="heroCta">${ico(pending?'shield-check':ready?'lock-keyhole':off?'power':progress?'x':'wifi',16)}${verb}${a.length>1&&op==='connect'&&!limited?' (+'+(a.length-1)+')':''}</span></span>`,'hero station');
 }
 function savedList(){
   return savedPeers().map(p=>btn('switch:'+p.id,'Abrir conversa com '+p.name,`${avatar(peerIcon(p.name),false,'','silver')}<span class="deviceWords"><strong class="clip">${esc(p.name)}</strong><small class="clip">${p.ip?'Último IP · '+esc(p.ip):'Vínculo salvo'}</small></span>${ico('chevron-right',17)}`,'deviceRow savedRow')).join('');
@@ -28,7 +30,7 @@ function localActions(){
   if(state.state==='off')return action('wake','Ativar conexão','power','primary full');
   if(['pair','connecting'].includes(state.state))return '';
   if(online())return `<div class="quick-links">${row('attach','Enviar arquivo','paperclip')+row('downloads',iphone?'Arquivos recebidos':'Abrir downloads','folder-down')}</div>`;
-  if(state.known&&!state.client)return `<div class="localCard savedInfo"><p>Abra esta conversa em <b>${esc(peerName())}</b> para reconectar. O IP deste aparelho aparece em “Ver meu IP”.</p></div>`;
+  if(state.known&&!state.client)return state.receiveUnavailable?'':`<div class="localCard savedInfo"><p>Abra esta conversa em <b>${esc(peerName())}</b> para reconectar. O IP deste aparelho aparece em “Ver meu IP”.</p></div>`;
   return `<div class="quick-links routeList">
     ${row('manual','Conectar por IP','keyboard',state.known&&state.ip?'Último IP · '+state.ip:'Digitar o IP do outro aparelho')}
     ${iphone?'':row('scan','Buscar na rede','radar')+'<div id="foundList">'+foundList()+'</div>'}
@@ -59,10 +61,13 @@ function universalWelcome(){
 }
 function universalOptions(){
   const a=addressLines();
+  const address=state.receiveUnavailable?
+    `<p>${esc(state.error)}</p>${!state.known||state.client?'<p>Você pode digitar o IP do outro aparelho aqui.</p>':''}`:
+    `${a.length?a.map(ip=>`<strong class="localAddr" dir="ltr">${esc(ip)}</strong>`).join(''):'<p>Aguardando uma rede local…</p>'}
+    <p>${state.known&&state.client?'Este aparelho inicia a reconexão.':a.length?'No outro aparelho, escolha “Conectar por IP” e digite o endereço acima.':''}</p>`;
   modal('connect','Conectar aparelhos',`<p class="hint">Abra o Synko na mesma rede nos dois aparelhos. Só um deles precisa iniciar a conexão.</p>
     <div class="localCard ipStack"><div class="eyebrow">${ico(iconMe,18)} ${esc(ownName())} · Este aparelho</div>
-    ${a.length?a.map(ip=>`<strong class="localAddr" dir="ltr">${esc(ip)}</strong>`).join(''):'<p>Aguardando uma rede local…</p>'}
-    <p>${state.known&&state.client?'Este aparelho inicia a reconexão.':'No outro aparelho, escolha “Conectar por IP” e digite o endereço acima.'}</p></div>
+    ${address}</div>
     <div class="options">${state.state==='off'?row('wake','Ativar conexão','power'):!state.known||state.client?row('manual','Conectar por IP','keyboard','Usar o endereço do outro aparelho'):''}
     ${state.known?row('switch:','Adicionar aparelho','circle-plus','Manter a conversa atual'):''}
     ${iphone?row('local-settings','Permissões do Synko','settings-2','Permitir Rede Local'):android||state.platform==='Windows'?row('wifi','Ajustes de Wi-Fi','wifi'):''}
